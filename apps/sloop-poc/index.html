@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SLOOP · Sound check</title>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>SLOOP <span>Sound check</span></h1>
+        <button id="start">Start audio</button>
+      </header>
+      <p id="status" role="status">
+        Start audio to try the local firmware build.
+      </p>
+      <fieldset disabled>
+        <section>
+          <div class="bar">
+            <h2>Analog</h2>
+            <select id="track" aria-label="Synth track">
+              <option value="1">Track 1</option>
+              <option value="2">Track 2</option>
+              <option value="3">Track 3</option>
+            </select>
+          </div>
+          <div id="parameters"></div>
+          <div id="keys"></div>
+        </section>
+        <section>
+          <div class="bar">
+            <h2>Drum synth</h2>
+            <label
+              >Velocity
+              <input id="velocity" type="range" value="100" min="1" max="127"
+            /></label>
+            <select id="kit" aria-label="Drum kit"></select>
+          </div>
+          <div id="pads"></div>
+        </section>
+        <footer>
+          <code id="call">await Sloop.create()</code>
+          <button id="panic">Panic</button>
+        </footer>
+      </fieldset>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

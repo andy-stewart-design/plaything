@@ -16,21 +16,25 @@ This Turborepo includes the following packages/apps:
 
 ### Apps and Packages
 
-- `docs`: a [Next.js](https://nextjs.org/) app
-- `web`: another [Next.js](https://nextjs.org/) app
-- `@repo/ui`: a stub React component library shared by both `web` and `docs` applications
-- `@repo/eslint-config`: `eslint` configurations (includes `@next/eslint-plugin-next` and `eslint-config-prettier`)
+- `vanilla-vite`: a vanilla TypeScript app built with [Vite](https://vite.dev/)
+- `@repo/ui`: a stub React component library
 - `@repo/typescript-config`: `tsconfig.json`s used throughout the monorepo
-
-Each package/app is 100% [TypeScript](https://www.typescriptlang.org/).
 
 ### Utilities
 
 This Turborepo has some additional tools already setup for you:
 
 - [TypeScript](https://www.typescriptlang.org/) for static type checking
-- [ESLint](https://eslint.org/) for code linting
+- [Oxlint](https://oxc.rs/docs/guide/usage/linter.html) for code linting
 - [Prettier](https://prettier.io) for code formatting
+
+### Lint
+
+Run `pnpm lint` from the repository root to run workspace lint scripts through
+`turbo run lint`. To lint just one workspace, run `pnpm lint` from its directory
+(for example, `apps/vanilla-vite` or `packages/ui`). Both use the root
+`.oxlintrc.json`, and warnings fail the check. The JSON-only
+`@repo/typescript-config` package has no Oxlint task.
 
 ### Build
 
@@ -57,15 +61,15 @@ You can build a specific package by using a [filter](https://turborepo.dev/docs/
 With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
 
 ```sh
-turbo build --filter=docs
+turbo build --filter=vanilla-vite
 ```
 
 Without global `turbo`:
 
 ```sh
-npx turbo build --filter=docs
-pnpm exec turbo build --filter=docs
-pnpm exec turbo build --filter=docs
+npx turbo build --filter=vanilla-vite
+pnpm exec turbo build --filter=vanilla-vite
+pnpm exec turbo build --filter=vanilla-vite
 ```
 
 ### Develop
@@ -93,15 +97,15 @@ You can develop a specific package by using a [filter](https://turborepo.dev/doc
 With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
 
 ```sh
-turbo dev --filter=web
+turbo dev --filter=vanilla-vite
 ```
 
 Without global `turbo`:
 
 ```sh
-npx turbo dev --filter=web
-pnpm exec turbo dev --filter=web
-pnpm exec turbo dev --filter=web
+npx turbo dev --filter=vanilla-vite
+pnpm exec turbo dev --filter=vanilla-vite
+pnpm exec turbo dev --filter=vanilla-vite
 ```
 
 ### Remote Caching
