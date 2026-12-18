@@ -17,7 +17,7 @@ sloop.drums.hit(38, 90, "909");
 sloop.panic();
 ```
 
-In TypeScript, import `Sloop` from `src/sloop.ts` and call `await Sloop.create()` from a user gesture. Use `await sloop.dispose()` when finished.
+In TypeScript, import `Sloop` from `@plaything/sloop` and call `await Sloop.create()` from a user gesture. Use `await sloop.dispose()` when finished.
 
 Each analog track has independent cutoff, resonance, attack and release. Values are raw SLOOP integers from 0 to 127, not Hz or milliseconds. The controls follow the selected track and reflect console changes.
 

@@ -2,7 +2,7 @@
 
 ## SLOOP browser firmware
 
-The demo in `apps/sloop-poc` uses checked-in WASM and AudioWorklet files. Normal app builds don't need the firmware checkout or compiler.
+The demo in `apps/sloop-poc` imports `Sloop` from `@plaything/sloop`. The package includes the WASM and AudioWorklet files, which the app bundler resolves relative to the module. Normal app builds don't need the firmware checkout or compiler.
 
 To rebuild them, install Python 3 and Emscripten (`brew install emscripten` on macOS). From the repository root:
 
@@ -12,7 +12,7 @@ pnpm firmware:build
 pnpm firmware:sync
 ```
 
-The first command checks out the pinned [SLOOP fork](https://github.com/andy-stewart-design/sloop-fm1) under `vendor/sloop-fm1`. After editing firmware, repeat only the two pnpm commands. The build writes to `vendor/sloop-fm1/build/preview/`; sync copies `sloop-preview.wasm` and `preview-worklet.js` to `apps/sloop-poc/public/sloop/`.
+The first command checks out the pinned [SLOOP fork](https://github.com/andy-stewart-design/sloop-fm1) under `vendor/sloop-fm1`. After editing firmware, repeat only the two pnpm commands. The build writes to `vendor/sloop-fm1/build/preview/`; sync copies `sloop-preview.wasm` and `preview-worklet.js` to `packages/sloop/assets/`.
 
 When updating the pin, push the firmware commit to the fork first, then commit the submodule pointer and both generated files together in Plaything. See [SLOOP licensing](vendor/sloop-fm1/LICENSING.md) before distributing a build.
 
@@ -22,8 +22,8 @@ This Turborepo includes the following packages/apps:
 
 ### Apps and Packages
 
-- `vanilla-vite`: a vanilla TypeScript app built with [Vite](https://vite.dev/)
-- `@repo/ui`: a stub React component library
+- `sloop-poc`: the [sound check demo](apps/sloop-poc/README.md) built with [Vite](https://vite.dev/)
+- `@plaything/sloop`: browser audio API and firmware assets in `packages/sloop`
 - `@repo/typescript-config`: `tsconfig.json`s used throughout the monorepo
 
 ### Utilities
@@ -38,7 +38,7 @@ This Turborepo has some additional tools already setup for you:
 
 Run `pnpm lint` from the repository root to run workspace lint scripts through
 `turbo run lint`. To lint just one workspace, run `pnpm lint` from its directory
-(for example, `apps/vanilla-vite` or `packages/ui`). Both use the root
+(for example, `apps/sloop-poc` or `packages/sloop`). Both use the root
 `.oxlintrc.json`, and warnings fail the check. The JSON-only
 `@repo/typescript-config` package has no Oxlint task.
 
@@ -67,15 +67,13 @@ You can build a specific package by using a [filter](https://turborepo.dev/docs/
 With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
 
 ```sh
-turbo build --filter=vanilla-vite
+turbo build --filter=sloop-poc
 ```
 
 Without global `turbo`:
 
 ```sh
-npx turbo build --filter=vanilla-vite
-pnpm exec turbo build --filter=vanilla-vite
-pnpm exec turbo build --filter=vanilla-vite
+pnpm exec turbo build --filter=sloop-poc
 ```
 
 ### Develop
@@ -103,15 +101,13 @@ You can develop a specific package by using a [filter](https://turborepo.dev/doc
 With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
 
 ```sh
-turbo dev --filter=vanilla-vite
+turbo dev --filter=sloop-poc
 ```
 
 Without global `turbo`:
 
 ```sh
-npx turbo dev --filter=vanilla-vite
-pnpm exec turbo dev --filter=vanilla-vite
-pnpm exec turbo dev --filter=vanilla-vite
+pnpm exec turbo dev --filter=sloop-poc
 ```
 
 ### Remote Caching

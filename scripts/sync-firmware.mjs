@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const source = new URL("../vendor/sloop-fm1/build/preview/", import.meta.url);
-const target = new URL("../apps/sloop-poc/public/sloop/", import.meta.url);
+const target = new URL("../packages/sloop/assets/", import.meta.url);
 const files = ["sloop-preview.wasm", "preview-worklet.js"];
 
 // Read both artifacts before replacing either half of the existing pair.
@@ -19,4 +19,4 @@ mkdirSync(target, { recursive: true });
 for (const { name, data } of assets) {
   writeFileSync(new URL(name, target), data);
 }
-console.log("Updated apps/sloop-poc/public/sloop/");
+console.log("Updated packages/sloop/assets/");

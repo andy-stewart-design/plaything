@@ -1,5 +1,5 @@
 import "./style.css";
-import { Sloop, kits, pads, parameters } from "./sloop";
+import { Sloop, kits, pads, parameters } from "@plaything/sloop";
 
 const start = document.querySelector<HTMLButtonElement>("#start")!;
 const status = document.querySelector("#status")!;

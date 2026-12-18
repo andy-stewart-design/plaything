@@ -67,7 +67,8 @@ export class Sloop extends EventTarget {
   }
 
   static async create() {
-    const base = import.meta.env.BASE_URL + "sloop/";
+    const wasmUrl = new URL("../assets/sloop-preview.wasm", import.meta.url);
+    const workletUrl = new URL("../assets/preview-worklet.js", import.meta.url);
     const context = new AudioContext({
       sampleRate: 44100,
       latencyHint: "interactive",
@@ -79,12 +80,12 @@ export class Sloop extends EventTarget {
       if (!context.audioWorklet)
         throw new Error("Use HTTPS or localhost for Web Audio.");
       const [module] = await Promise.all([
-        fetch(base + "sloop-preview.wasm").then(async (response) => {
+        fetch(wasmUrl).then(async (response) => {
           if (!response.ok)
             throw new Error(`Could not load SLOOP WASM (${response.status}).`);
           return WebAssembly.compile(await response.arrayBuffer());
         }),
-        context.audioWorklet.addModule(base + "preview-worklet.js"),
+        context.audioWorklet.addModule(workletUrl.href),
       ]);
       const node = new AudioWorkletNode(context, "sloop-preview", {
         numberOfInputs: 0,
@@ -114,13 +115,13 @@ export class Sloop extends EventTarget {
 
   track(number: number) {
     check(number, "Track", 1, 3);
-    const values = this.state.tracks[number - 1].p;
+    const values = this.state.tracks[number - 1]!.p;
     const send = (note: number, on: boolean) => {
       check(note, "Note", 0, 127);
       this.node.port.postMessage({ type: "note", track: number - 1, note, on });
     };
     return {
-      get: (name: Parameter) => values[parameterId(name)],
+      get: (name: Parameter) => values[parameterId(name)]!,
       set: (name: Parameter, value: number) => {
         const id = parameterId(name);
         check(value, name, 0, 127);
