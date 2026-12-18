@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "lint": "oxlint --deny-warnings .",
+    "check": "tsc --noEmit",
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview"
