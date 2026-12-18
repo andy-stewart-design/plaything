@@ -1,14 +1,20 @@
-# Turborepo starter
+# Plaything
 
-This Turborepo starter is maintained by the Turborepo core team.
+## SLOOP browser firmware
 
-## Using this example
+The demo in `apps/sloop-poc` uses checked-in WASM and AudioWorklet files. Normal app builds don't need the firmware checkout or compiler.
 
-Run the following command:
+To rebuild them, install Python 3 and Emscripten (`brew install emscripten` on macOS). From the repository root:
 
 ```sh
-npx create-turbo@latest
+git submodule update --init --recursive
+pnpm firmware:build
+pnpm firmware:sync
 ```
+
+The first command checks out the pinned [SLOOP fork](https://github.com/andy-stewart-design/sloop-fm1) under `vendor/sloop-fm1`. After editing firmware, repeat only the two pnpm commands. The build writes to `vendor/sloop-fm1/build/preview/`; sync copies `sloop-preview.wasm` and `preview-worklet.js` to `apps/sloop-poc/public/sloop/`.
+
+When updating the pin, push the firmware commit to the fork first, then commit the submodule pointer and both generated files together in Plaything. See [SLOOP licensing](vendor/sloop-fm1/LICENSING.md) before distributing a build.
 
 ## What's inside?
 

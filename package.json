@@ -3,6 +3,8 @@
   "private": true,
   "scripts": {
     "build": "turbo run build",
+    "firmware:build": "python3 vendor/sloop-fm1/tools/build_preview.py",
+    "firmware:sync": "node scripts/sync-firmware.mjs",
     "dev": "turbo run dev",
     "lint": "turbo run lint",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
