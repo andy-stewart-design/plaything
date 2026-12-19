@@ -1,0 +1,154 @@
+.panel {
+  margin-top: 16px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--panel);
+}
+.panel header,
+.panel header strong,
+.panel nav,
+.group,
+.pitches {
+  display: flex;
+  align-items: center;
+}
+.panel header {
+  padding: 0 22px;
+  border-bottom: 1px solid var(--line);
+  gap: 28px;
+}
+.panel header strong {
+  color: var(--accent);
+  gap: 10px;
+  font-size: 14px;
+}
+.panel nav {
+  gap: 8px;
+}
+.panel nav button {
+  background: none;
+  min-height: 51px;
+  color: var(--subtle);
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+}
+.panel nav button[aria-pressed="true"] {
+  color: var(--text);
+  border-color: var(--accent);
+}
+.lock,
+.clear {
+  margin-left: auto;
+  color: var(--muted);
+  background: none;
+}
+.lock[data-locked],
+.lock[aria-expanded="true"] {
+  color: var(--accent);
+}
+.clear:hover {
+  color: #ffab9c;
+}
+.fields {
+  display: flex;
+  align-items: flex-end;
+  gap: 18px 32px;
+  padding: 20px 22px 23px;
+  flex-wrap: wrap;
+}
+.fields + .fields {
+  border-top: 1px solid var(--line);
+}
+.panel label,
+.field {
+  display: grid;
+  gap: 9px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  min-width: 0;
+}
+.panel select {
+  color: var(--text);
+}
+.fields .slider {
+  flex: 1 1 150px;
+  min-width: 120px;
+  max-width: 290px;
+}
+.slider span {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.slider output {
+  color: var(--accent);
+  font: 13px var(--mono);
+}
+.slider input {
+  height: 34px;
+}
+.group {
+  gap: 3px;
+}
+.group button {
+  padding-inline: 12px;
+  border-radius: 5px;
+}
+.group button[aria-pressed="true"],
+.emphasis {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+}
+.pitches {
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.pitches button {
+  padding-inline: 9px;
+}
+.pitches select {
+  max-width: 74px;
+}
+.parameters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px 25px;
+  padding: 0 22px 20px;
+}
+.parameters .slider {
+  min-width: 0;
+  max-width: none;
+}
+@media (max-width: 800px) {
+  .parameters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .panel header {
+    gap: 10px;
+    padding: 0 12px;
+    flex-wrap: wrap;
+  }
+  .fields {
+    gap: 18px 16px;
+    padding: 16px;
+  }
+  .panel nav button {
+    padding: 0 6px;
+  }
+  .clear {
+    padding: 0 5px;
+  }
+  .panel header strong {
+    font-size: 12px;
+  }
+}
+@media (max-width: 520px) {
+  .panel header {
+    padding-top: 12px;
+  }
+  .panel nav {
+    order: 3;
+    flex-basis: 100%;
+  }
+}

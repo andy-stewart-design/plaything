@@ -1,0 +1,98 @@
+import { createSignal, onSettled } from "solid-js";
+import { Sloop } from "@plaything/sloop";
+import * as demo from "./demo";
+
+export function part(sloop: Sloop, index: number) {
+  return index === demo.drumIndex ? sloop.drums : sloop.track(index + 1);
+}
+
+export function createSession() {
+  const [revision, refresh] = createSignal(0);
+  const [playing, setPlaying] = createSignal(false);
+  const [positions, setPositions] = createSignal<number[]>([]);
+  const [error, setError] = createSignal("");
+  const [loading, setLoading] = createSignal(false);
+  let instance: Sloop | undefined;
+  let pending: Promise<void> | undefined;
+  let disposed = false;
+
+  // Pattern reads depend on edits, never on the audio clock.
+  function current() {
+    revision();
+    return instance;
+  }
+  const changed = () => refresh((n) => n + 1);
+  function transport() {
+    setPlaying(instance?.playing ?? false);
+    setPositions(instance?.positions ?? []);
+  }
+  function report(reason: unknown) {
+    setError(
+      reason instanceof Error || reason instanceof ErrorEvent
+        ? reason.message
+        : "Could not start audio.",
+    );
+  }
+  async function start() {
+    setLoading(true);
+    try {
+      const sloop = await Sloop.create();
+      if (disposed) return await sloop.dispose();
+      instance = sloop;
+      demo.loadDemo(sloop);
+      sloop.addEventListener("transport", transport);
+      sloop.addEventListener("change", changed);
+      sloop.addEventListener("error", report);
+      changed();
+    } finally {
+      setLoading(false);
+      pending = undefined;
+    }
+  }
+
+  // The first edit or Play is the gesture that unlocks Web Audio.
+  async function run(action: (sloop: Sloop) => void) {
+    try {
+      setError("");
+      if (!instance) await (pending ??= start());
+      if (!disposed && instance) action(instance);
+    } catch (error) {
+      report(error);
+    }
+  }
+
+  onSettled(() => () => {
+    disposed = true;
+    instance?.removeEventListener("transport", transport);
+    instance?.removeEventListener("change", changed);
+    instance?.removeEventListener("error", report);
+    void instance?.dispose();
+  });
+
+  return {
+    current,
+    run,
+    error,
+    playing,
+    positions,
+    loading,
+    toggle: () => run((s) => (s.playing ? s.stop() : s.play())),
+    settings(index: number) {
+      const s = current();
+      return s ? part(s, index).settings() : demo.initialSettings(index);
+    },
+    synthStep(index: number, step: number) {
+      return (
+        current()
+          ?.track(index + 1)
+          .step(step)
+          .read() ?? demo.synthStep(index, step)
+      );
+    },
+    drumStep(step: number) {
+      return current()?.drums.step(step).read() ?? demo.drumStep(step);
+    },
+  };
+}
+
+export type Session = ReturnType<typeof createSession>;

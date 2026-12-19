@@ -6,9 +6,12 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "check": "tsc -b",
+    "lint": "oxlint --deny-warnings -A react/jsx-key src vite.config.ts"
   },
   "dependencies": {
+    "@plaything/sloop": "workspace:*",
     "@solidjs/web": "^2.0.5",
     "solid-js": "^2.0.5"
   },

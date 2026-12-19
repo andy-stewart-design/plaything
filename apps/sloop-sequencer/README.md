@@ -1,28 +1,39 @@
-## Usage
+# SLOOP sequencer
 
-```bash
-$ npm install # or pnpm install or yarn install
-```
+Solid 2 demo for [@plaything/sloop](../../packages/sloop/README.md). Use localhost
+or HTTPS. Press **Play** to hear the demo. The first edit or playback gesture
+starts Web Audio. Edits live in memory until you reload or reset the demo.
 
-### Learn more on the [Solid Website](https://solidjs.com) and come chat with us on our [Discord](https://discord.com/invite/solidjs)
+## Controls
 
-## Available Scripts
+- **Transport:** Play/Stop, tempo (40–240 BPM), and Panic (Escape). Space
+  toggles play when the page, rather than a control, has keyboard focus.
+- **Synths:** Click an empty cell to add a note, or an existing one to edit.
+  Right-click to clear. In Step, use + for a chord of up to four notes. A
+  trailing + in the grid means a chord; a dash means a tie. Ties extend the
+  preceding group, not individual pitches.
+- **Drums:** Click a pad name to audition it. Click a cell to toggle one
+  hit. Right-click or Shift-click to select it without toggling. Expand
+  the pad list for all 16 lanes. The bars above the pads summarize each step.
+- **Step:** Edit pitch, velocity, ratchets, articulation and parameter locks.
+  Delete clears the selected synth step or individual drum hit. Drum locks
+  apply to the entire step, not one lane.
+- **Sound:** Click a track name to select an engine and preset, shape the
+  sound or switch drum kits.
+- **Track:** Set loop length, division, swing and pan, or clear a pattern.
+  Use the arrows below the grid for lengths over 16. Shortening a loop
+  preserves hidden steps. Each row has a level slider and **M** for mute.
 
-In the project directory, you can run:
+On narrow screens, scroll the grid horizontally to reach later steps and
+the mixer. Track names stay in place.
 
-### `npm run dev`
+## Code
 
-Runs the app in the development mode.<br>
-Open [http://localhost:5173](http://localhost:5173) to view it in the browser.
+- `src/demo.ts` defines the initial score, used before audio starts and on reset.
+- `src/session.ts` connects the firmware API to Solid, with separate signals for
+  edits and transport. Playback timing stays in the firmware.
+- `src/App.tsx` owns selection and navigation. Components and their CSS Modules
+  are in `src/components/`.
 
-### `npm run build`
-
-Builds the app for production to the `dist` folder.<br>
-It correctly bundles Solid in production mode and optimizes the build for the best performance.
-
-The build is minified and the filenames include the hashes.<br>
-Your app is ready to be deployed!
-
-## Deployment
-
-Learn more about deploying your application with the [documentations](https://vite.dev/guide/static-deploy.html)
+From the repo root, run `pnpm --filter sloop-sequencer check`,
+`pnpm --filter sloop-sequencer lint` and `pnpm --filter sloop-sequencer build`.
