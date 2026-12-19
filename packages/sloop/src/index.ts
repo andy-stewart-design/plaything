@@ -1,3 +1,6 @@
+import { sound, trackSound } from "./sounds.ts";
+export { engines, type Control } from "./sounds.ts";
+
 // SLOOP's preview_hit accepts drum-track lanes, not MIDI notes.
 export const pads = [
   [36, "Kick"],
@@ -27,35 +30,24 @@ function check(value: number, name: string, min: number, max: number) {
   }
 }
 
-// SLOOP ANALOG uses P_E4/P_E5 for its filter, not the post-mix DJ filter.
+// Compatibility for the original four analog controls. For current controls use track.parameters.
+const analog = sound("analog").p;
 export const parameters = [
-  { name: "cutoff", id: 67, initial: 90 },
-  { name: "resonance", id: 68, initial: 0 },
-  { name: "attack", id: 1, initial: 10 },
-  { name: "release", id: 4, initial: 60 },
+  { name: "cutoff", id: 67, initial: analog[67]! },
+  { name: "resonance", id: 68, initial: analog[68]! },
+  { name: "attack", id: 1, initial: analog[1]! },
+  { name: "release", id: 4, initial: analog[4]! },
 ] as const;
-
-type Parameter = (typeof parameters)[number]["name"];
-
-function parameterId(name: Parameter) {
-  const parameter = parameters.find((p) => p.name === name);
-  if (!parameter) throw new RangeError(`Unknown analog parameter: ${name}`);
-  return parameter.id;
-}
-
-// The worklet uses forEach on this sparse array, leaving other firmware defaults intact.
-function analogDefaults() {
-  const tracks = Array.from({ length: 3 }, () => {
-    const p: number[] = [];
-    for (const { id, initial } of parameters) p[id] = initial;
-    return { engine: 0, preset: 0, p, step: [], locks: [], fm6: [] };
-  });
-  return { g: [], sel: 0, solo: 0, tracks };
-}
 
 export class Sloop extends EventTarget {
   private readonly node: AudioWorkletNode;
-  private readonly state = analogDefaults();
+  private readonly state = {
+    g: [],
+    sel: 0,
+    solo: 0,
+    // Match the firmware's three startup sounds.
+    tracks: [sound("analog"), sound("digital"), sound("sample", "LOFI FLUTE")],
+  };
 
   private constructor(node: AudioWorkletNode) {
     super();
@@ -115,24 +107,18 @@ export class Sloop extends EventTarget {
 
   track(number: number) {
     check(number, "Track", 1, 3);
-    const values = this.state.tracks[number - 1]!.p;
+    const controls = trackSound(this.state.tracks[number - 1]!, () => {
+      this.sync();
+      this.dispatchEvent(new Event("change"));
+    });
     const send = (note: number, on: boolean) => {
       check(note, "Note", 0, 127);
       this.node.port.postMessage({ type: "note", track: number - 1, note, on });
     };
-    return {
-      get: (name: Parameter) => values[parameterId(name)]!,
-      set: (name: Parameter, value: number) => {
-        const id = parameterId(name);
-        check(value, name, 0, 127);
-        if (values[id] === value) return;
-        values[id] = value;
-        this.sync();
-        this.dispatchEvent(new Event("change"));
-      },
+    return Object.assign(controls, {
       noteOn: (note: number) => send(note, true),
       noteOff: (note: number) => send(note, false),
-    };
+    });
   }
 
   readonly drums = {

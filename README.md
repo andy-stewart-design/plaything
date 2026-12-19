@@ -2,9 +2,9 @@
 
 ## SLOOP browser firmware
 
-The demo in `apps/sloop-poc` imports `Sloop` from `@plaything/sloop`. The package includes the WASM and AudioWorklet files, which the app bundler resolves relative to the module. Normal app builds don't need the firmware checkout or compiler.
+The demo in `apps/sloop-poc` imports `Sloop` from `@plaything/sloop`. The package includes the WASM, AudioWorklet and factory sound catalog. Normal app builds don't need the firmware checkout or compiler.
 
-To rebuild them, install Python 3 and Emscripten (`brew install emscripten` on macOS). From the repository root:
+To rebuild them, install Python 3, a native C compiler (`clang` by default, override with `CC`) and Emscripten (`brew install emscripten` on macOS). From the repository root:
 
 ```sh
 git submodule update --init --recursive
@@ -12,9 +12,9 @@ pnpm firmware:build
 pnpm firmware:sync
 ```
 
-The first command checks out the pinned [SLOOP fork](https://github.com/andy-stewart-design/sloop-fm1) under `vendor/sloop-fm1`. After editing firmware, repeat only the two pnpm commands. The build writes to `vendor/sloop-fm1/build/preview/`; sync copies `sloop-preview.wasm` and `preview-worklet.js` to `packages/sloop/assets/`.
+The first command checks out the pinned [SLOOP fork](https://github.com/andy-stewart-design/sloop-fm1) under `vendor/sloop-fm1`. After editing firmware, repeat only the two pnpm commands. The build writes to `vendor/sloop-fm1/build/preview/`; sync copies `sloop-preview.wasm` and `preview-worklet.js` to `packages/sloop/assets/` and generates `factory.json` using the firmware’s host preset loader. Run `pnpm --filter @plaything/sloop test` to render all factory sounds with those assets.
 
-When updating the pin, push the firmware commit to the fork first, then commit the submodule pointer and both generated files together in Plaything. See [SLOOP licensing](vendor/sloop-fm1/LICENSING.md) before distributing a build.
+When updating the pin, push the firmware commit to the fork first, then commit the submodule pointer and all three generated files together in Plaything. See [SLOOP licensing](vendor/sloop-fm1/LICENSING.md) before distributing a build.
 
 ## What's inside?
 

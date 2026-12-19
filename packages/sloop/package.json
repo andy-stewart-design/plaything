@@ -6,10 +6,12 @@
   "exports": "./src/index.ts",
   "scripts": {
     "check": "tsc --noEmit",
-    "lint": "oxlint --deny-warnings src"
+    "lint": "oxlint --deny-warnings src",
+    "test": "node --test src/__tests__/*.test.ts"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
+    "@types/node": "26.4.1",
     "typescript": "7.0.2"
   }
 }

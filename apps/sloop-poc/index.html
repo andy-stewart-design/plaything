@@ -16,13 +16,30 @@
       </p>
       <fieldset disabled>
         <section>
-          <div class="bar">
-            <h2>Analog</h2>
-            <select id="track" aria-label="Synth track">
-              <option value="1">Track 1</option>
-              <option value="2">Track 2</option>
-              <option value="3">Track 3</option>
-            </select>
+          <div class="sound">
+            <label
+              >Track
+              <select id="track" aria-label="Synth track">
+                <option value="1">Track 1</option>
+                <option value="2">Track 2</option>
+                <option value="3">Track 3</option>
+              </select>
+            </label>
+            <label
+              >Engine
+              <select id="engine"></select
+            ></label>
+            <label
+              >Factory preset
+              <select id="preset"></select>
+            </label>
+            <div class="browse">
+              <button data-step="-1" aria-label="Previous preset">‹</button>
+              <button data-step="1" aria-label="Next preset">›</button>
+              <button id="reset" title="Reload this factory preset">
+                Reset
+              </button>
+            </div>
           </div>
           <div id="parameters"></div>
           <div id="keys"></div>
