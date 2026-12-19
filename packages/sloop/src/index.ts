@@ -1,34 +1,19 @@
+import { check } from "./check.ts";
+import { kits, laneFor, type Kit } from "./drums.ts";
+import { drumPattern, synthPattern } from "./pattern.ts";
+import { previewState, previewSynth } from "./preview.ts";
 import { sound, trackSound } from "./sounds.ts";
+
+export { drumVelocities, kits, pads, type Kit } from "./drums.ts";
+export {
+  divisions,
+  type TrackSettings,
+  type SynthStep,
+  type NoteOptions,
+  type DrumHit,
+  type DrumOptions,
+} from "./pattern.ts";
 export { engines, type Control } from "./sounds.ts";
-
-// SLOOP's preview_hit accepts drum-track lanes, not MIDI notes.
-export const pads = [
-  [36, "Kick"],
-  [35, "Kick 2"],
-  [38, "Snare"],
-  [39, "Clap"],
-  [42, "Hat"],
-  [46, "Open hat"],
-  [44, "Pedal"],
-  [37, "Rim"],
-  [40, "Snare 2"],
-  [43, "Low tom"],
-  [48, "Hi tom"],
-  [49, "Crash"],
-  [51, "Ride"],
-  [70, "Shaker"],
-  [63, "Conga"],
-  [56, "Cowbell"],
-] as const;
-
-export const kits = ["808", "909", "Trap", "Techno"] as const;
-type Kit = (typeof kits)[number];
-
-function check(value: number, name: string, min: number, max: number) {
-  if (!Number.isInteger(value) || value < min || value > max) {
-    throw new RangeError(`${name} must be an integer from ${min} to ${max}`);
-  }
-}
 
 // Compatibility for the original four analog controls. For current controls use track.parameters.
 const analog = sound("analog").p;
@@ -41,21 +26,61 @@ export const parameters = [
 
 export class Sloop extends EventTarget {
   private readonly node: AudioWorkletNode;
-  private readonly state = {
-    g: [],
-    sel: 0,
-    solo: 0,
-    // Match the firmware's three startup sounds.
-    tracks: [sound("analog"), sound("digital"), sound("sample", "LOFI FLUTE")],
+  private tempo = 90;
+  private kit: Kit = "808";
+  private running = false;
+  private playheads = [-1, -1, -1, -1];
+  private pending = true; // Send initial settings before the first render.
+
+  // Coalesce synchronous edits into one state message. Live commands flush
+  // first so a note or play request never overtakes its pattern or preset.
+  private readonly changed = () => {
+    if (!this.pending) {
+      this.pending = true;
+      queueMicrotask(() => this.flush());
+    }
+    this.dispatchEvent(new Event("change"));
   };
+
+  private readonly synths = [
+    sound("analog"),
+    sound("digital"),
+    sound("sample", "LOFI FLUTE"),
+  ].map((patch, index) => {
+    const pattern = synthPattern(this.changed);
+    const send = (note: number, on: boolean) => {
+      check(note, "Note", 0, 127);
+      this.flush();
+      this.node.port.postMessage({ type: "note", track: index, note, on });
+    };
+    return {
+      patch,
+      pattern,
+      controls: Object.assign(
+        trackSound(patch, this.changed),
+        pattern.controls,
+        {
+          noteOn: (note: number) => send(note, true),
+          noteOff: (note: number) => send(note, false),
+        },
+      ),
+    };
+  });
+  private readonly rhythm = drumPattern(this.changed);
 
   private constructor(node: AudioWorkletNode) {
     super();
     this.node = node;
   }
 
-  private sync() {
-    this.node.port.postMessage({ type: "state", state: this.state });
+  private flush() {
+    if (!this.pending) return;
+    this.pending = false;
+    const tracks = this.synths.map(({ patch, pattern }) =>
+      previewSynth(patch, pattern),
+    );
+    const state = previewState(this.tempo, tracks, this.rhythm, this.kit);
+    this.node.port.postMessage({ type: "state", state });
   }
 
   static async create() {
@@ -93,11 +118,22 @@ export class Sloop extends EventTarget {
           if (data.error) reject(new Error(data.error));
           else if (data.transport) resolve();
         };
-        sloop.sync();
+        sloop.flush();
         node.connect(context.destination);
       });
-      node.port.onmessage = null;
-      node.onprocessorerror = null;
+      const reportError = (message: string) => {
+        if (sloop.running) sloop.stopped();
+        sloop.dispatchEvent(new ErrorEvent("error", { message }));
+      };
+      node.port.onmessage = ({ data }) => {
+        if (data.error) reportError(data.error);
+        if (data.transport) {
+          sloop.playheads = data.transport.positions;
+          if (sloop.running) sloop.dispatchEvent(new Event("transport"));
+        }
+      };
+      node.onprocessorerror = () =>
+        reportError("SLOOP audio processor failed.");
       return sloop;
     } catch (error) {
       await context.close();
@@ -107,38 +143,79 @@ export class Sloop extends EventTarget {
 
   track(number: number) {
     check(number, "Track", 1, 3);
-    const controls = trackSound(this.state.tracks[number - 1]!, () => {
-      this.sync();
-      this.dispatchEvent(new Event("change"));
-    });
-    const send = (note: number, on: boolean) => {
-      check(note, "Note", 0, 127);
-      this.node.port.postMessage({ type: "note", track: number - 1, note, on });
-    };
-    return Object.assign(controls, {
-      noteOn: (note: number) => send(note, true),
-      noteOff: (note: number) => send(note, false),
-    });
+    return this.synths[number - 1]!.controls;
   }
 
   readonly drums = {
-    hit: (note: number, velocity = 100, kit: Kit = "808") => {
-      const lane = pads.findIndex(([key]) => key === note);
-      if (lane < 0) throw new RangeError(`No drum pad for MIDI note ${note}`);
+    ...this.rhythm.controls,
+    kit: (name?: Kit) => {
+      if (name !== undefined && name !== this.kit) {
+        if (!kits.includes(name)) throw new RangeError(`Unknown kit: ${name}`);
+        this.kit = name;
+        this.changed();
+      }
+      return this.kit;
+    },
+    hit: (note: number, velocity = 100, kit: Kit = this.kit) => {
+      const lane = laneFor(note);
       check(velocity, "Velocity", 1, 127);
       const index = kits.indexOf(kit);
       if (index < 0) throw new RangeError(`Unknown kit: ${kit}`);
+      this.flush();
       this.node.port.postMessage({ type: "hit", kit: index, lane, velocity });
     },
   };
 
+  bpm(value?: number) {
+    if (value !== undefined && value !== this.tempo) {
+      check(value, "BPM", 40, 240);
+      this.tempo = value;
+      this.changed();
+    }
+    return this.tempo;
+  }
+
+  get playing() {
+    return this.running;
+  }
+
+  get positions() {
+    // Keep the last report internally: a stop/start inside one audio block
+    // can leave positions unchanged, so the worklet won't repeat them.
+    return this.running ? this.playheads.slice() : [-1, -1, -1, -1];
+  }
+
+  play() {
+    if (this.running) return;
+    this.flush();
+    this.node.port.postMessage({ type: "play", on: true });
+    this.running = true;
+    this.dispatchEvent(new Event("transport"));
+  }
+
+  stop() {
+    if (!this.running) return;
+    this.node.port.postMessage({ type: "play", on: false });
+    this.stopped();
+  }
+
+  private stopped() {
+    this.running = false;
+    this.dispatchEvent(new Event("transport"));
+  }
+
   panic() {
     this.node.port.postMessage({ type: "panic" });
+    if (this.running) this.stopped();
   }
 
   async dispose() {
+    this.pending = false;
+    this.node.port.onmessage = null;
+    this.node.onprocessorerror = null;
     this.node.disconnect();
     this.node.port.close();
+    if (this.running) this.stopped();
     if (this.node.context instanceof AudioContext)
       await this.node.context.close();
   }

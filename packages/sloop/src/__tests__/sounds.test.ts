@@ -59,7 +59,12 @@ test("every factory sound renders a distinct, audible signal with the shipped wo
     for (const preset of presets) {
       const track = sound(name, preset);
       const dsp = new FirmwareAudio(module);
-      dsp.sync({ g: [], sel: 0, solo: 0, tracks: [track] });
+      dsp.sync({
+        g: [],
+        sel: 0,
+        solo: 0,
+        tracks: [{ ...track, step: [], locks: [] }],
+      });
       // Finish the engine crossfade before playing. The sampled GM kit maps 36, not 60.
       dsp.render(new Float32Array(2048), new Float32Array(2048));
       const noteOn = dsp.w.preview_note;

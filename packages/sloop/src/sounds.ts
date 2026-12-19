@@ -42,7 +42,7 @@ export function sound(
   const { presets } = factory.engines[engine]!;
   const preset = resolve(presets, presetName, "preset");
   const p = presets[preset]!.p.slice();
-  return { engine, preset, p, fm6: voice(engine, p), step: [], locks: [] };
+  return { engine, preset, p, fm6: voice(engine, p) };
 }
 
 type Sound = ReturnType<typeof sound>;

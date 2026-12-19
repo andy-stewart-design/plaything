@@ -1,0 +1,89 @@
+# @plaything/sloop
+
+Call `Sloop.create()` from a user gesture on HTTPS or localhost. Each instance
+owns one AudioContext and one firmware sequencer. No JavaScript timer is needed.
+
+```ts
+import { Sloop } from "@plaything/sloop";
+
+const sloop = await Sloop.create();
+sloop.bpm(120);
+
+const bass = sloop.track(1);
+bass.engine("analog");
+bass.preset("Acid 303");
+bass.configure({ length: 8, division: "1/16", level: 92 });
+bass.step(0).note(36, { accent: true });
+bass.step(1).tie();
+bass.step(3).note(39, { slide: true });
+bass.step(4).note(43);
+bass.step(6).note(36, { velocity: 82, ratchet: 2 });
+bass.step(6).lock("pan", -24);
+
+const keys = sloop.track(2);
+keys.step(0).note([60, 63, 67]);
+keys.step(1).tie();
+
+const { drums } = sloop;
+drums.kit("909");
+for (const i of [0, 4, 8, 12]) drums.step(i).hit(36);
+for (const i of [2, 6, 10, 14]) drums.step(i).hit(42, { velocity: 72 });
+drums.step(12).hit(38);
+
+sloop.addEventListener("transport", () => console.log(sloop.positions));
+sloop.play();
+```
+
+## Transport and state
+
+- `bpm()` reads the tempo (default 90); `bpm(value)` sets 40–240 BPM.
+- `play()` starts at the beginning and does nothing if already playing.
+  `stop()` stops playback. `panic()` also silences live notes. Call
+  `await sloop.dispose()` when finished.
+- `playing` reflects the requested transport state. `positions` is a snapshot
+  of the last reported steps in synth 1, 2, 3, drums order; -1 means inactive.
+  Listen for `transport` on start, stop and position changes. Reports are for
+  display, not scheduling: a one-step loop can keep the same position.
+- `change` fires on edits, separate from playhead updates. Reads see edits
+  immediately. Synchronous writes share one worklet snapshot, sent before
+  playback or live notes. Edits are not quantized to a bar boundary.
+  Listen for `error` for worklet failures after startup.
+- Synth tracks are **1–3**. Steps are **0–63**. Both synths and drums have
+  `settings()` and `configure({ ... })`. Changing sounds, kits or loop lengths
+  leaves the pattern and mixer intact. Shortening a loop hides later steps;
+  it does not erase them.
+
+| Setting  | Values                                            | Default              |
+| -------- | ------------------------------------------------- | -------------------- |
+| length   | 1–64 steps                                        | 16                   |
+| division | See exported `divisions`; 8T and 16T are triplets | 1/16                 |
+| swing    | 0–100                                             | 0                    |
+| level    | 0–127                                             | 104 synth, 100 drums |
+| pan      | -64–63                                            | 0                    |
+| mute     | boolean                                           | false                |
+
+## Editing steps
+
+- `track.step(i).note(midi, options)` replaces a step with one note or up to
+  four simultaneous MIDI notes (0–127). Options: `velocity` 1–127 (default 100),
+  `accent` (forces 127), `slide` (into the next step) and `ratchet` (1–4 hits
+  per note). `tie()` extends the previous note. Ratcheted notes retrigger
+  rather than sustaining into ties or slides.
+- `drums.step(i).hit(midi, options)` adds or replaces just that pad;
+  `remove(midi)` removes it. See exported `pads`, `kits` and `drumVelocities`.
+  Each hit has its own ratchet (1–4) and velocity (42, 72, 100 or 127).
+  `drums.kit()` reads the selected kit. Live `drums.hit(midi, velocity, kit)`
+  still accepts 1–127 and can audition another kit without changing the sequence.
+- `step.read()` returns a detached snapshot: a synth note, tie or rest
+  (see `SynthStep`), or a list of `DrumHit`s. `step.clear()` erases that
+  step and its locks. `track.clear()` does the same across all 64 steps.
+- `step.lock(name, value)` overrides a parameter on that step, including
+  rests. Use `getLock(name)` to read it and `lock(name, null)` to remove it.
+  Each track holds 24 distinct step/parameter pairs. Synth locks support
+  `level`, `pan`, `attack`, `decay`, `sustain`, `release`; drums support `pan`.
+  Engine-specific locks are excluded because the firmware validates them
+  against the outgoing engine during a sound change.
+
+For live synth controls, see the [sound check example](../../apps/sloop-poc/README.md).
+Run `pnpm --filter @plaything/sloop test` to test the pattern API and render
+audio with the packaged worklet and WASM.
