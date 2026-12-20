@@ -1,8 +1,10 @@
 # Plaything
 
+Plaything is a programmable music environment for the browser. See the [architecture overview and decision records](docs/architecture.md) for how it works today and what’s proposed.
+
 ## SLOOP browser firmware
 
-The demo in `apps/sloop-poc` imports `Sloop` from `@plaything/sloop`. The package includes the WASM, AudioWorklet and factory sound catalog. Normal app builds don't need the firmware checkout or compiler.
+Both demos import `Sloop` from `@plaything/sloop`. The package includes the WASM, AudioWorklet and factory sound catalog. Normal app builds don't need the firmware checkout or compiler.
 
 To rebuild them, install Python 3, a native C compiler (`clang` by default, override with `CC`) and Emscripten (`brew install emscripten` on macOS). From the repository root:
 
@@ -23,7 +25,8 @@ This Turborepo includes the following packages/apps:
 ### Apps and Packages
 
 - `sloop-poc`: the [sound check demo](apps/sloop-poc/README.md) built with [Vite](https://vite.dev/)
-- `@plaything/sloop`: browser audio API and firmware assets in `packages/sloop`
+- `sloop-sequencer`: the [four-track sequencer demo](apps/sloop-sequencer/README.md)
+- `@plaything/sloop`: [browser audio API](packages/sloop/README.md) and firmware assets in `packages/sloop`
 - `@repo/typescript-config`: `tsconfig.json`s used throughout the monorepo
 
 ### Utilities
