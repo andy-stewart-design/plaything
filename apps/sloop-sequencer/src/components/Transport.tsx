@@ -1,5 +1,6 @@
 import { tempo } from "../demo";
 import type { Session } from "../session";
+import { CpuMeter } from "./CpuMeter";
 import { Icon } from "./Icon";
 import styles from "./Transport.module.css";
 
@@ -56,16 +57,16 @@ export function Transport(props: { session: Session; reset: () => void }) {
         </div>
       </div>
       <div class={styles.actions}>
-        <button onClick={props.reset}>
+        <CpuMeter load={session.cpu()} />
+        <button onClick={props.reset} aria-label="Reset demo">
           <Icon name="reset" />
-          Reset demo
         </button>
         <button
           onClick={() => session.current()?.panic()}
           title="Silence all notes (Escape)"
+          aria-label="Panic"
         >
           <Icon name="panic" />
-          Panic
         </button>
       </div>
     </header>

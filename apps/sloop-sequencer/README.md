@@ -8,6 +8,10 @@ starts Web Audio. Edits live in memory until you reload or reset the demo.
 
 - **Transport:** Play/Stop, tempo (40–240 BPM), and Panic (Escape). Space
   toggles play when the page, rather than a control, has keyboard focus.
+- **CPU:** The transport shows combined audio render load, not system CPU.
+  Average and peak update about four times per second. An ≈ marks a peak
+  measured over ~50 ms rather than a single audio block. Overruns count
+  blocks over budget since audio started, not confirmed dropouts.
 - **Synths:** Click an empty cell to add a note, or an existing one to edit.
   Right-click to clear. In Step, use + for a chord of up to four notes. A
   trailing + in the grid means a chord; a dash means a tie. Ties extend the

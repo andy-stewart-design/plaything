@@ -24,7 +24,16 @@ export const parameters = [
   { name: "release", id: 4, initial: analog[4]! },
 ] as const;
 
+/** Render time as a percentage of the audio budget, across all tracks. */
+export type CpuLoad = {
+  readonly average: number;
+  readonly peak: number;
+  readonly overruns: number;
+  readonly coarse: boolean;
+};
+
 export class Sloop extends EventTarget {
+  private load: CpuLoad | undefined;
   private readonly node: AudioWorkletNode;
   private tempo = 90;
   private kit: Kit = "808";
@@ -83,7 +92,7 @@ export class Sloop extends EventTarget {
     this.node.port.postMessage({ type: "state", state });
   }
 
-  static async create() {
+  static async create({ monitorCpu = false } = {}) {
     const wasmUrl = new URL("../assets/sloop-preview.wasm", import.meta.url);
     const workletUrl = new URL("../assets/preview-worklet.js", import.meta.url);
     const context = new AudioContext({
@@ -107,7 +116,7 @@ export class Sloop extends EventTarget {
       const node = new AudioWorkletNode(context, "sloop-preview", {
         numberOfInputs: 0,
         outputChannelCount: [2],
-        processorOptions: { module },
+        processorOptions: { module, monitorCpu },
       });
       const sloop = new Sloop(node);
       // The first transport report confirms that the worklet rendered a block.
@@ -127,6 +136,10 @@ export class Sloop extends EventTarget {
       };
       node.port.onmessage = ({ data }) => {
         if (data.error) reportError(data.error);
+        if (data.cpu) {
+          sloop.load = data.cpu;
+          sloop.dispatchEvent(new Event("cpu"));
+        }
         if (data.transport) {
           sloop.playheads = data.transport.positions;
           if (sloop.running) sloop.dispatchEvent(new Event("transport"));
@@ -173,6 +186,10 @@ export class Sloop extends EventTarget {
       this.changed();
     }
     return this.tempo;
+  }
+
+  get cpu() {
+    return this.load;
   }
 
   get playing() {

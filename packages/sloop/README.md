@@ -62,6 +62,20 @@ sloop.play();
 | pan      | -64–63                                            | 0                    |
 | mute     | boolean                                           | false                |
 
+## DSP load
+
+Opt in with `Sloop.create({ monitorCpu: true })`. Listen for the `cpu` event
+and read `sloop.cpu` (undefined before the first report). The worklet times
+the combined stereo render, including all four tracks, even when stopped.
+
+- `average` and `peak` are percentages of available audio time, updated
+  roughly four times per second. Peak is the busiest render quantum.
+- With a millisecond clock (`coarse: true`), peak uses the busiest ~50 ms
+  group instead. One millisecond alone is ~34% of a 128-frame quantum.
+- `overruns` counts individual renders that exceeded their audio budget
+  since creation, excluding ambiguous readings within one millisecond on
+  coarse clocks. This is not a count of audible glitches or device underruns.
+
 ## Editing steps
 
 - `track.step(i).note(midi, options)` replaces a step with one note or up to

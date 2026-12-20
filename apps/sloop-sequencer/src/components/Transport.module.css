@@ -32,6 +32,8 @@
 }
 .transport {
   gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
 }
 .play {
   background: var(--primary);
@@ -83,7 +85,7 @@
   color: var(--text);
   background: var(--raised);
 }
-@media (max-width: 840px) {
+@media (max-width: 1040px) {
   .bar {
     flex-wrap: wrap;
     padding: 20px 0;
@@ -97,7 +99,7 @@
   .transport {
     order: 3;
     width: 100%;
-    justify-content: center;
+    justify-content: flex-start;
   }
   .actions button {
     font-size: 12px;

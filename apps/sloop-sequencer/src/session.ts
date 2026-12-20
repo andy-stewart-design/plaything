@@ -1,5 +1,5 @@
 import { createSignal, onSettled } from "solid-js";
-import { Sloop } from "@plaything/sloop";
+import { Sloop, type CpuLoad } from "@plaything/sloop";
 import * as demo from "./demo";
 
 export function part(sloop: Sloop, index: number) {
@@ -9,6 +9,7 @@ export function part(sloop: Sloop, index: number) {
 export function createSession() {
   const [revision, refresh] = createSignal(0);
   const [playing, setPlaying] = createSignal(false);
+  const [cpu, setCpu] = createSignal<CpuLoad | undefined>(undefined);
   const [positions, setPositions] = createSignal<number[]>([]);
   const [error, setError] = createSignal("");
   const [loading, setLoading] = createSignal(false);
@@ -22,6 +23,7 @@ export function createSession() {
     return instance;
   }
   const changed = () => refresh((n) => n + 1);
+  const updateCpu = () => setCpu(instance?.cpu);
   function transport() {
     setPlaying(instance?.playing ?? false);
     setPositions(instance?.positions ?? []);
@@ -36,10 +38,11 @@ export function createSession() {
   async function start() {
     setLoading(true);
     try {
-      const sloop = await Sloop.create();
+      const sloop = await Sloop.create({ monitorCpu: true });
       if (disposed) return await sloop.dispose();
       instance = sloop;
       demo.loadDemo(sloop);
+      sloop.addEventListener("cpu", updateCpu);
       sloop.addEventListener("transport", transport);
       sloop.addEventListener("change", changed);
       sloop.addEventListener("error", report);
@@ -63,6 +66,7 @@ export function createSession() {
 
   onSettled(() => () => {
     disposed = true;
+    instance?.removeEventListener("cpu", updateCpu);
     instance?.removeEventListener("transport", transport);
     instance?.removeEventListener("change", changed);
     instance?.removeEventListener("error", report);
@@ -75,6 +79,7 @@ export function createSession() {
     error,
     playing,
     positions,
+    cpu,
     loading,
     toggle: () => run((s) => (s.playing ? s.stop() : s.play())),
     settings(index: number) {

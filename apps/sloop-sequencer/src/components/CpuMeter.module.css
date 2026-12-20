@@ -1,0 +1,20 @@
+.meter {
+  display: flex;
+  gap: 0.5rem;
+  font: 600 11px/1.25 var(--mono);
+  text-transform: uppercase;
+  color: var(--subtle);
+}
+.meter strong {
+  color: var(--text);
+}
+.scale {
+  grid-column: 1 / -1;
+  background: var(--line);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.scale div {
+  height: 3px;
+  background: var(--primary);
+}

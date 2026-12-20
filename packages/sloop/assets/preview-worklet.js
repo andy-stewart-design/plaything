@@ -64,12 +64,61 @@ export class FirmwareAudio {
   }
 }
 
+// Time the stereo render, not the audio clock (constant within a quantum).
+// Report percentages of available audio time, not system-wide CPU usage.
+export class RenderLoad {
+  constructor(rate, coarse) {
+    this.rate = rate;
+    this.coarse = coarse;
+    this.bucketFrames = 0;
+    this.bucketElapsed = 0;
+    this.frames = 0;
+    this.elapsed = 0;
+    this.peak = 0;
+    this.overruns = 0;
+  }
+  record(frames, elapsed) {
+    // Date.now can jump on wall-clock adjustments.
+    if (frames === 0 || !Number.isFinite(elapsed) || elapsed < 0 || elapsed > 1000) return;
+    const budget = frames * 1000 / this.rate;
+    // With millisecond timestamps, 3 ms may still fit a 2.90 ms quantum.
+    if (elapsed - (this.coarse ? 1 : 0) > budget) this.overruns++;
+
+    // One clock tick would otherwise read as a 34% peak at 128 frames.
+    // Group ~50 ms of audio for coarse clocks; use one quantum otherwise.
+    this.bucketFrames += frames;
+    this.bucketElapsed += elapsed;
+    if (this.coarse && this.bucketFrames < this.rate / 20) return;
+    const bucketBudget = this.bucketFrames * 1000 / this.rate;
+    this.peak = Math.max(this.peak, 100 * this.bucketElapsed / bucketBudget);
+    this.frames += this.bucketFrames;
+    this.elapsed += this.bucketElapsed;
+    this.bucketFrames = 0;
+    this.bucketElapsed = 0;
+    if (this.frames < this.rate / 4) return;
+
+    const report = {
+      average: 100 * this.elapsed / (this.frames * 1000 / this.rate),
+      peak: this.peak,
+      overruns: this.overruns,
+      coarse: this.coarse,
+    };
+    this.frames = 0;
+    this.elapsed = 0;
+    this.peak = 0;
+    return report;
+  }
+}
+
 // Guard permits the exact same adapter to be tested with Node, without Web Audio.
 if (typeof registerProcessor === 'function') {
+  const highRes = globalThis.performance?.now?.bind(globalThis.performance);
+  const now = highRes ?? globalThis.Date?.now;
   class SloopProcessor extends AudioWorkletProcessor {
     constructor(options) {
       super();
       this.dsp = new FirmwareAudio(options.processorOptions.module);
+      this.load = options.processorOptions.monitorCpu && now ? new RenderLoad(sampleRate, !highRes) : null;
       this.meterFrames = 0;
       this.peak = 0;
       this.lastTransport = '';
@@ -84,7 +133,9 @@ if (typeof registerProcessor === 'function') {
       };
     }
     process(_inputs, outputs) {
+      const start = this.load ? now() : 0;
       this.dsp.render(outputs[0][0], outputs[0][1]);
+      const cpu = this.load?.record(outputs[0][0].length, now() - start);
       for (const channel of outputs[0])
         for (let i = 0; i < channel.length; i++) this.peak = Math.max(this.peak, Math.abs(channel[i]));
       this.meterFrames += outputs[0][0].length;
@@ -97,7 +148,8 @@ if (typeof registerProcessor === 'function') {
         message.peak = this.peak;
         this.meterFrames = 0; this.peak = 0;
       }
-      if (message.transport || message.peak != null) this.port.postMessage(message);
+      if (cpu) message.cpu = cpu;
+      if (message.transport || message.peak != null || cpu) this.port.postMessage(message);
       return true;
     }
   }
