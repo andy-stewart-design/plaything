@@ -11,8 +11,10 @@
     "lint": "oxlint --deny-warnings -A react/jsx-key src vite.config.ts"
   },
   "dependencies": {
+    "@codemirror/lang-javascript": "^6.2.5",
     "@plaything/sloop": "workspace:*",
     "@solidjs/web": "^2.0.5",
+    "codemirror": "^6.0.2",
     "solid-js": "^2.0.5"
   },
   "devDependencies": {

@@ -12,6 +12,7 @@ Plaything is a programmable music environment for the browser. Today, both demos
 | [004 · Sequencer architecture](decisions/004-sequencer-architecture.md)                      | Proposed | Who decides what plays, and who decides when?                                   |
 | [005 · Fluid and the composition IR](decisions/005-fluid-and-intermediate-representation.md) | Proposed | What should evaluating a musical program produce?                               |
 | [006 · Pattern buffering](decisions/006-pattern-buffering.md)                                | Proposed | How can a finite sequencer play an evolving composition?                        |
+| [007 · MIDI integration](decisions/007-midi-integration.md)                                  | Proposed | How should external MIDI devices connect to the instrument and sequencer?       |
 
 ## What runs today
 
