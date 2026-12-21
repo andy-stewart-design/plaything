@@ -1,0 +1,42 @@
+.panel {
+  margin-bottom: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.panel header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.panel header span {
+  margin-left: auto;
+  color: var(--subtle);
+  font-size: 12px;
+}
+.panel button {
+  background: var(--primary);
+  color: var(--bg);
+}
+.panel :global(.cm-scroller),
+.panel pre {
+  padding: 8px 12px;
+  max-height: 40vh;
+  overflow: auto;
+  font: 14px/1.5 var(--mono);
+}
+.panel :global(.cm-content) {
+  color: #111;
+  filter: invert(1) hue-rotate(180deg);
+}
+.panel pre {
+  border-top: 1px solid var(--line);
+  margin: 0;
+  color: var(--primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 120px;
+}

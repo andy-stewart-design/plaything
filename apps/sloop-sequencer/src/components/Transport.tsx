@@ -4,7 +4,12 @@ import { CpuMeter } from "./CpuMeter";
 import { Icon } from "./Icon";
 import styles from "./Transport.module.css";
 
-export function Transport(props: { session: Session; reset: () => void }) {
+export function Transport(props: {
+  session: Session;
+  reset: () => void;
+  codeOpen: boolean;
+  toggleCode: () => void;
+}) {
   const session = props.session;
   const bpm = () => session.current()?.bpm() ?? tempo;
 
@@ -55,6 +60,12 @@ export function Transport(props: { session: Session; reset: () => void }) {
             <Icon name="plus" />
           </button>
         </div>
+        <button
+          aria-expanded={props.codeOpen ? "true" : "false"}
+          onClick={props.toggleCode}
+        >
+          Code
+        </button>
       </div>
       <div class={styles.actions}>
         <CpuMeter load={session.cpu()} />

@@ -1,4 +1,4 @@
-import { createMemo, createSignal, onSettled } from "solid-js";
+import { createMemo, createSignal, lazy, onSettled, Show } from "solid-js";
 import { Editor } from "./components/Editor";
 import { Sequence } from "./components/Sequence";
 import { Transport } from "./components/Transport";
@@ -6,7 +6,10 @@ import { drumIndex, loadDemo } from "./demo";
 import { initialSelection, type Selection, type Tab } from "./selection";
 import { createSession } from "./session";
 
+const Scratchpad = lazy(() => import("./components/Scratchpad"));
+
 export default function App() {
+  const [codeOpen, setCodeOpen] = createSignal(false);
   const session = createSession();
   const [selected, setSelection] = createSignal(initialSelection);
   const [tab, setTab] = createSignal<Tab>("Step");
@@ -72,7 +75,8 @@ export default function App() {
       if (event.key === "Escape") session.current()?.panic();
       if (
         event.target instanceof HTMLElement &&
-        event.target.matches("input,select,textarea")
+        (event.target.isContentEditable ||
+          event.target.matches("input,select,textarea"))
       )
         return;
       if (
@@ -90,7 +94,15 @@ export default function App() {
 
   return (
     <main>
-      <Transport session={session} reset={reset} />
+      <Transport
+        session={session}
+        reset={reset}
+        codeOpen={codeOpen()}
+        toggleCode={() => setCodeOpen((v) => !v)}
+      />
+      <Show when={codeOpen()}>
+        <Scratchpad session={session} />
+      </Show>
       {session.error() && <p role="alert">{session.error()}</p>}
       <Sequence
         session={session}

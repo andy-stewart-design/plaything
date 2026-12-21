@@ -8,6 +8,11 @@ starts Web Audio. Edits live in memory until you reload or reset the demo.
 
 - **Transport:** Play/Stop, tempo (40–240 BPM), and Panic (Escape). Space
   toggles play when the page, rather than a control, has keyboard focus.
+- **Code:** Run the whole JavaScript scratchpad with Run or Cmd/Ctrl+Enter.
+  `sloop` is the same live instrument as the grid. Use `console.log()` to
+  inspect it. The text stays in this browser and never runs automatically.
+  Use trusted snippets: they run directly in the page, and an error doesn't
+  undo earlier edits.
 - **CPU:** The transport shows combined audio render load, not system CPU.
   Average and peak update about four times per second. An ≈ marks a peak
   measured over ~50 ms rather than a single audio block. Overruns count
