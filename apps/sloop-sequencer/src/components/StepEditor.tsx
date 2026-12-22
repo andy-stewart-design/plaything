@@ -5,7 +5,7 @@ import {
   type NoteOptions,
   type DrumOptions,
 } from "@plaything/sloop";
-import { synths } from "../demo";
+import { defaultPitches } from "../demo";
 import { noteName } from "../notes";
 import type { Session } from "../session";
 import type { Selection } from "../selection";
@@ -24,7 +24,8 @@ export function SynthEditor(props: Props) {
     const value = cell();
     return value.type === "note" ? value : undefined;
   });
-  const pitches = () => note()?.notes ?? [synths[props.selection.track].pitch];
+  const pitches = () =>
+    note()?.notes ?? [defaultPitches[props.selection.track]];
   function write(options: NoteOptions, notes = pitches()) {
     const { track, step } = props.selection;
     const value = { ...note(), ...options };

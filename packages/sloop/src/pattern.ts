@@ -70,8 +70,7 @@ function pattern<T, Name extends string>(
     changed();
   }
 
-  // The worklet diffs up to step.length, so clear by writing explicit rests,
-  // never by truncating. Leave untouched tracks empty to keep snapshots small.
+  // Fill gaps with rests, leaving untouched tracks empty to keep snapshots small.
   function write(index: number, value: T) {
     while (steps.length < index) steps.push(empty);
     steps[index] = value;
@@ -124,6 +123,16 @@ function pattern<T, Name extends string>(
   return {
     steps,
     locks,
+    // Keep handles to the live track and its cells valid across a score swap.
+    replace(source: {
+      steps: T[];
+      locks: typeof locks;
+      controls: { settings: () => TrackSettings };
+    }) {
+      settings = source.controls.settings();
+      steps.splice(0, steps.length, ...structuredClone(source.steps));
+      locks.splice(0, locks.length, ...structuredClone(source.locks));
+    },
     step,
     write,
     controls: {
@@ -181,6 +190,7 @@ export function synthPattern(changed: () => void) {
     changed,
   );
   return {
+    replace: data.replace,
     steps: data.steps,
     locks: data.locks,
     controls: {
@@ -212,6 +222,7 @@ export function drumPattern(changed: () => void) {
     changed,
   );
   return {
+    replace: data.replace,
     steps: data.steps,
     locks: data.locks,
     controls: {

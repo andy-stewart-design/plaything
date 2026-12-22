@@ -2,7 +2,7 @@ import { createMemo, createSignal, lazy, onSettled, Show } from "solid-js";
 import { Editor } from "./components/Editor";
 import { Sequence } from "./components/Sequence";
 import { Transport } from "./components/Transport";
-import { drumIndex, loadDemo } from "./demo";
+import { drumIndex, demoScore, storageKey } from "./demo";
 import { initialSelection, type Selection, type Tab } from "./selection";
 import { createSession } from "./session";
 
@@ -57,13 +57,15 @@ export default function App() {
   function reset() {
     if (
       !window.confirm(
-        "Restore the demo pattern and sounds? Your edits will be lost.",
+        "Restore the demo? This replaces the saved code and all instrument edits.",
       )
     )
       return;
     void session.run((s) => {
       s.panic();
-      loadDemo(s);
+      s.apply(demoScore);
+      localStorage.removeItem(storageKey);
+      setCodeOpen(false);
       select(initialSelection);
     });
   }

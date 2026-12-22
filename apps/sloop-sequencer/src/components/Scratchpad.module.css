@@ -8,9 +8,13 @@
 .panel header {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--line);
+}
+.panel [role="status"] {
+  color: var(--primary);
 }
 .panel header span {
   margin-left: auto;

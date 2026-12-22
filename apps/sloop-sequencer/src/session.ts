@@ -1,8 +1,8 @@
 import { createSignal, onSettled } from "solid-js";
-import { Sloop, type CpuLoad } from "@plaything/sloop";
+import { Sloop, type Score, type CpuLoad } from "@plaything/sloop";
 import * as demo from "./demo";
 
-export function part(sloop: Sloop, index: number) {
+export function part(sloop: Sloop | Score, index: number) {
   return index === demo.drumIndex ? sloop.drums : sloop.track(index + 1);
 }
 
@@ -22,6 +22,7 @@ export function createSession() {
     revision();
     return instance;
   }
+  const score = () => current() ?? demo.demoScore;
   const changed = () => refresh((n) => n + 1);
   const updateCpu = () => setCpu(instance?.cpu);
   function transport() {
@@ -41,7 +42,7 @@ export function createSession() {
       const sloop = await Sloop.create({ monitorCpu: true });
       if (disposed) return await sloop.dispose();
       instance = sloop;
-      demo.loadDemo(sloop);
+      sloop.apply(demo.demoScore);
       sloop.addEventListener("cpu", updateCpu);
       sloop.addEventListener("transport", transport);
       sloop.addEventListener("change", changed);
@@ -82,20 +83,18 @@ export function createSession() {
     cpu,
     loading,
     toggle: () => run((s) => (s.playing ? s.stop() : s.play())),
+    score,
     settings(index: number) {
-      const s = current();
-      return s ? part(s, index).settings() : demo.initialSettings(index);
+      return part(score(), index).settings();
     },
     synthStep(index: number, step: number) {
-      return (
-        current()
-          ?.track(index + 1)
-          .step(step)
-          .read() ?? demo.synthStep(index, step)
-      );
+      return score()
+        .track(index + 1)
+        .step(step)
+        .read();
     },
     drumStep(step: number) {
-      return current()?.drums.step(step).read() ?? demo.drumStep(step);
+      return score().drums.step(step).read();
     },
   };
 }

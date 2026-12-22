@@ -1,9 +1,9 @@
 import { check } from "./check.ts";
 import { kits, laneFor, type Kit } from "./drums.ts";
-import { drumPattern, synthPattern } from "./pattern.ts";
-import { previewState, previewSynth } from "./preview.ts";
-import { sound, trackSound } from "./sounds.ts";
+import { Score } from "./score.ts";
+import { sound } from "./sounds.ts";
 
+export { Score };
 export { drumVelocities, kits, pads, type Kit } from "./drums.ts";
 export {
   divisions,
@@ -35,8 +35,10 @@ export type CpuLoad = {
 export class Sloop extends EventTarget {
   private load: CpuLoad | undefined;
   private readonly node: AudioWorkletNode;
-  private tempo = 90;
-  private kit: Kit = "808";
+  private version = 0;
+  private latest = 0;
+  // Until the worklet replies, a previous Run may already have crossed the bar.
+  private readonly awaiting = new Map<number, Score>();
   private running = false;
   private playheads = [-1, -1, -1, -1];
   private pending = true; // Send initial settings before the first render.
@@ -51,31 +53,18 @@ export class Sloop extends EventTarget {
     this.dispatchEvent(new Event("change"));
   };
 
-  private readonly synths = [
-    sound("analog"),
-    sound("digital"),
-    sound("sample", "LOFI FLUTE"),
-  ].map((patch, index) => {
-    const pattern = synthPattern(this.changed);
+  private readonly score = new Score(this.changed);
+  private readonly synths = [1, 2, 3].map((number) => {
     const send = (note: number, on: boolean) => {
       check(note, "Note", 0, 127);
       this.flush();
-      this.node.port.postMessage({ type: "note", track: index, note, on });
+      this.node.port.postMessage({ type: "note", track: number - 1, note, on });
     };
-    return {
-      patch,
-      pattern,
-      controls: Object.assign(
-        trackSound(patch, this.changed),
-        pattern.controls,
-        {
-          noteOn: (note: number) => send(note, true),
-          noteOff: (note: number) => send(note, false),
-        },
-      ),
-    };
+    return Object.assign(this.score.track(number), {
+      noteOn: (note: number) => send(note, true),
+      noteOff: (note: number) => send(note, false),
+    });
   });
-  private readonly rhythm = drumPattern(this.changed);
 
   private constructor(node: AudioWorkletNode) {
     super();
@@ -85,11 +74,53 @@ export class Sloop extends EventTarget {
   private flush() {
     if (!this.pending) return;
     this.pending = false;
-    const tracks = this.synths.map(({ patch, pattern }) =>
-      previewSynth(patch, pattern),
-    );
-    const state = previewState(this.tempo, tracks, this.rhythm, this.kit);
-    this.node.port.postMessage({ type: "state", state });
+    this.node.port.postMessage({
+      type: "state",
+      version: this.version,
+      state: this.score.preview(),
+    });
+  }
+
+  get queued() {
+    return this.awaiting.size > 0;
+  }
+
+  apply(score: Score, when: "immediate" | "bar" = "immediate") {
+    const version = ++this.latest;
+    if (when === "bar" && this.running) {
+      this.flush();
+      const pending = new Score();
+      pending.replace(score);
+      this.awaiting.set(version, pending);
+      this.node.port.postMessage({
+        type: "queue",
+        version,
+        state: pending.preview(),
+      });
+      this.dispatchEvent(new Event("change"));
+    } else {
+      this.awaiting.clear();
+      this.node.port.postMessage({
+        type: "replace",
+        version,
+        state: score.preview(),
+      });
+      this.activate(score, version);
+    }
+  }
+
+  private activate(score: Score, version: number) {
+    this.pending = false;
+    this.version = version;
+    this.score.replace(score);
+    this.dispatchEvent(new Event("change"));
+  }
+
+  private applied(version: number) {
+    const score = this.awaiting.get(version);
+    if (!score) return;
+    this.awaiting.delete(version);
+    this.activate(score, version);
   }
 
   static async create({ monitorCpu = false } = {}) {
@@ -136,6 +167,8 @@ export class Sloop extends EventTarget {
       };
       node.port.onmessage = ({ data }) => {
         if (data.error) reportError(data.error);
+        if (data.discarded) sloop.awaiting.delete(data.discarded);
+        if (data.applied) sloop.applied(data.applied);
         if (data.cpu) {
           sloop.load = data.cpu;
           sloop.dispatchEvent(new Event("cpu"));
@@ -156,20 +189,12 @@ export class Sloop extends EventTarget {
 
   track(number: number) {
     check(number, "Track", 1, 3);
-    return this.synths[number - 1]!.controls;
+    return this.synths[number - 1]!;
   }
 
   readonly drums = {
-    ...this.rhythm.controls,
-    kit: (name?: Kit) => {
-      if (name !== undefined && name !== this.kit) {
-        if (!kits.includes(name)) throw new RangeError(`Unknown kit: ${name}`);
-        this.kit = name;
-        this.changed();
-      }
-      return this.kit;
-    },
-    hit: (note: number, velocity = 100, kit: Kit = this.kit) => {
+    ...this.score.drums,
+    hit: (note: number, velocity = 100, kit: Kit = this.score.drums.kit()) => {
       const lane = laneFor(note);
       check(velocity, "Velocity", 1, 127);
       const index = kits.indexOf(kit);
@@ -180,12 +205,7 @@ export class Sloop extends EventTarget {
   };
 
   bpm(value?: number) {
-    if (value !== undefined && value !== this.tempo) {
-      check(value, "BPM", 40, 240);
-      this.tempo = value;
-      this.changed();
-    }
-    return this.tempo;
+    return this.score.bpm(value);
   }
 
   get cpu() {
@@ -218,6 +238,8 @@ export class Sloop extends EventTarget {
 
   private stopped() {
     this.running = false;
+    const pending = this.awaiting.get(this.latest);
+    if (pending) this.apply(pending);
     this.dispatchEvent(new Event("transport"));
   }
 
@@ -228,6 +250,7 @@ export class Sloop extends EventTarget {
 
   async dispose() {
     this.pending = false;
+    this.awaiting.clear();
     this.node.port.onmessage = null;
     this.node.onprocessorerror = null;
     this.node.disconnect();

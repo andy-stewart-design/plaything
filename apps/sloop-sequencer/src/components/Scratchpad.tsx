@@ -2,18 +2,11 @@ import { createSignal, onSettled } from "solid-js";
 import { EditorView, minimalSetup } from "codemirror";
 import { javascript } from "@codemirror/lang-javascript";
 import type { Session } from "../session";
+import { demoCode, evaluate, storageKey } from "../demo";
 import styles from "./Scratchpad.module.css";
 
-const storageKey = "plaything.scratchpad";
-const example = `const bass = sloop.track(1)
-const notes = [36, 39, 43, 46]
-
-bass.clear()
-notes.forEach((note, i) => bass.step(i * 4).note(note))
-sloop.play()
-console.log(bass.step(0).read())`;
-
 export default function Scratchpad(props: { session: Session }) {
+  const [nextBar, setNextBar] = createSignal(true);
   const [output, setOutput] = createSignal("");
 
   function run() {
@@ -30,19 +23,15 @@ export default function Scratchpad(props: { session: Session }) {
             .join(" "),
         );
       }
-      // Trusted, synchronous scratch code. Each run gets fresh local bindings.
-      const evaluate = new Function(
-        "sloop",
-        "console",
-        '"use strict";\n' + code,
-      );
-      evaluate(sloop, { ...console, log });
-      setOutput(lines.join("\n") || "Ran successfully");
+      const score = evaluate(code, log);
+      sloop.apply(score, nextBar() ? "bar" : "immediate");
+      sloop.play();
+      setOutput(lines.join("\n"));
     });
   }
 
   const view = new EditorView({
-    doc: localStorage.getItem(storageKey) ?? example,
+    doc: localStorage.getItem(storageKey) ?? demoCode,
     extensions: [
       EditorView.domEventHandlers({
         keydown(event) {
@@ -73,7 +62,18 @@ export default function Scratchpad(props: { session: Session }) {
     <section class={styles.panel}>
       <header>
         <strong>JavaScript</strong>
+        {props.session.current()?.queued && (
+          <strong role="status">Queued</strong>
+        )}
         <span>⌘ / Ctrl + Enter</span>
+        <select
+          aria-label="Apply changes"
+          value={nextBar() ? "bar" : "immediate"}
+          onChange={(event) => setNextBar(event.currentTarget.value === "bar")}
+        >
+          <option value="bar">Next bar</option>
+          <option value="immediate">Immediate</option>
+        </select>
         <button onClick={run}>Run</button>
       </header>
       {view.dom}

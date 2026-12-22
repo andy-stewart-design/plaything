@@ -1,6 +1,6 @@
 import { createMemo, For, Show } from "solid-js";
 import { engines, kits } from "@plaything/sloop";
-import { drumIndex, kit } from "../demo";
+import { drumIndex } from "../demo";
 import { title } from "../notes";
 import type { Session } from "../session";
 import { Slider } from "./Controls";
@@ -27,9 +27,7 @@ export function SoundEditor(props: { session: Session; track: number }) {
               {kits.map((name) => (
                 <button
                   aria-pressed={
-                    (session.current()?.drums.kit() ?? kit) === name
-                      ? "true"
-                      : "false"
+                    session.score().drums.kit() === name ? "true" : "false"
                   }
                   onClick={() => session.run((s) => s.drums.kit(name))}
                 >

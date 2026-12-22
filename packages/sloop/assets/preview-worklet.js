@@ -12,13 +12,28 @@ export class FirmwareAudio {
     this.frames = this.w.preview_frames();
     this.audio = new Float32Array(this.w.memory.buffer, this.w.preview_render(), this.frames * 2);
     this.previous = null;
+    this.queued = null;
+    this.version = 0;
     this.position = this.frames;
   }
   write(data) { this.bytes.set(data, this.transfer); }
   transport() {
     return { positions: [0, 1, 2, 3].map((k) => this.w.preview_position(k)) };
   }
-  sync(state) {
+  queue(state, version) {
+    const replaced = this.queued?.version;
+    this.queued = { state, version };
+    return replaced;
+  }
+  replace(state, version) {
+    this.queued = null;
+    this.version = version;
+    this.sync(state);
+  }
+  sync(state, version = this.version) {
+    // A live edit based on the previous score can arrive before the UI
+    // receives the downbeat acknowledgement. Never restore that old score.
+    if (version !== this.version) return;
     const old = this.previous;
     state.g.forEach((v, i) => { if (!old || v !== old.g[i]) this.w.preview_global(i, v); });
     this.w.preview_select(state.sel, state.solo);
@@ -42,6 +57,12 @@ export class FirmwareAudio {
         data[10] = micro; data[11] = fill;
         this.write(data); this.w.preview_step(k, i);
       }
+      // A replacement score may omit the tail of the previous pattern.
+      for (let i = t.step.length; i < (before?.step.length ?? 0); i++) {
+        const rest = new Uint8Array(12);
+        if (k !== 3) rest[5] = 2;
+        this.write(rest); this.w.preview_step(k, i);
+      }
       if (!before || JSON.stringify(t.locks) !== JSON.stringify(before.locks)) {
         const data = new Uint8Array(24 * 4);
         t.locks.slice(0, 24).forEach((l, i) => data.set([l.step, l.param, l.value & 255, (l.value >> 8) & 255], i * 4));
@@ -57,7 +78,11 @@ export class FirmwareAudio {
   }
   render(left, right) {
     for (let i = 0; i < left.length; i++) {
-      if (this.position >= this.frames) { this.w.preview_render(); this.position = 0; }
+      if (this.position >= this.frames) {
+        if (this.queued && this.w.preview_bar_edge())
+          this.replace(this.queued.state, this.queued.version);
+        this.w.preview_render(); this.position = 0;
+      }
       left[i] = this.audio[this.position * 2]; right[i] = this.audio[this.position * 2 + 1];
       this.position++;
     }
@@ -124,7 +149,12 @@ if (typeof registerProcessor === 'function') {
       this.lastTransport = '';
       this.port.onmessage = ({ data }) => {
         try {
-          if (data.type === 'state') this.dsp.sync(data.state);
+          if (data.type === 'state') this.dsp.sync(data.state, data.version);
+          else if (data.type === 'replace') this.dsp.replace(data.state, data.version);
+          else if (data.type === 'queue') {
+            const discarded = this.dsp.queue(data.state, data.version);
+            if (discarded != null) this.port.postMessage({ discarded });
+          }
           else if (data.type === 'note') this.dsp.w.preview_note(data.track, data.note, data.on ? 1 : 0);
           else if (data.type === 'play') this.dsp.w.preview_play(data.on ? 1 : 0);
           else if (data.type === 'panic') this.dsp.w.preview_panic();
@@ -133,6 +163,7 @@ if (typeof registerProcessor === 'function') {
       };
     }
     process(_inputs, outputs) {
+      const version = this.dsp.version;
       const start = this.load ? now() : 0;
       this.dsp.render(outputs[0][0], outputs[0][1]);
       const cpu = this.load?.record(outputs[0][0].length, now() - start);
@@ -149,7 +180,8 @@ if (typeof registerProcessor === 'function') {
         this.meterFrames = 0; this.peak = 0;
       }
       if (cpu) message.cpu = cpu;
-      if (message.transport || message.peak != null || cpu) this.port.postMessage(message);
+      if (version !== this.dsp.version) message.applied = this.dsp.version;
+      if (message.applied || message.transport || message.peak != null || cpu) this.port.postMessage(message);
       return true;
     }
   }

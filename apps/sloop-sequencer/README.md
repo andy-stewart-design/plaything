@@ -9,10 +9,17 @@ starts Web Audio. Edits live in memory until you reload or reset the demo.
 - **Transport:** Play/Stop, tempo (40–240 BPM), and Panic (Escape). Space
   toggles play when the page, rather than a control, has keyboard focus.
 - **Code:** Run the whole JavaScript scratchpad with Run or Cmd/Ctrl+Enter.
-  `sloop` is the same live instrument as the grid. Use `console.log()` to
-  inspect it. The text stays in this browser and never runs automatically.
-  Use trusted snippets: they run directly in the page, and an error doesn't
-  undo earlier edits.
+  Each run gets a fresh, empty `sloop` score. Use `console.log()` to inspect
+  it. Omitted notes disappear, an empty editor clears the pattern, and grid
+  edits last only until the next score takes effect. Errors leave playback
+  and any queued score alone.
+- **Next bar** queues the latest successful run for the next global 4/4 bar.
+  **Immediate** applies it now. Run while stopped applies and starts playback;
+  stop or Panic applies a waiting score without playing it. Keep transport
+  calls like `sloop.play()` out of the editor.
+- Use trusted, synchronous JavaScript only: it runs directly in the page.
+  Saved text stays in this browser and never runs automatically. Reloading
+  starts with the built-in demo on the grid; Reset also restores its code.
 - **CPU:** The transport shows combined audio render load, not system CPU.
   Average and peak update about four times per second. An ≈ marks a peak
   measured over ~50 ms rather than a single audio block. Overruns count

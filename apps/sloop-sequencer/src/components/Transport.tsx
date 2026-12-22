@@ -1,4 +1,3 @@
-import { tempo } from "../demo";
 import type { Session } from "../session";
 import { CpuMeter } from "./CpuMeter";
 import { Icon } from "./Icon";
@@ -11,7 +10,7 @@ export function Transport(props: {
   toggleCode: () => void;
 }) {
   const session = props.session;
-  const bpm = () => session.current()?.bpm() ?? tempo;
+  const bpm = () => session.score().bpm();
 
   function adjust(delta: number) {
     void session.run((s) =>

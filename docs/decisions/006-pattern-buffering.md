@@ -18,11 +18,11 @@ SLOOP’s arpeggiator has random behavior, but ordinary pattern steps do not hav
 
 This is a double-buffering model. A bar is an example, not a decision about the unit of exchange. The [composition IR](005-fluid-and-intermediate-representation.md) could generate many such intervals without storing an entire piece in the firmware.
 
-## Why not use current events and edits?
+## What the scratchpad tests today
 
-The [worklet](../../packages/sloop/assets/preview-worklet.js) compares the latest snapshot with its previous one and writes differences into the **active** tracks. The previous snapshot is for detecting changes, not a second playable pattern. Sending the next bar early could change the current bar; waiting until the playhead reports step zero could miss its first note.
+For direct edits, the [worklet](../../packages/sloop/assets/preview-worklet.js) compares the latest snapshot with its previous one and writes differences into the **active** tracks. The previous snapshot is for detecting changes, not a second playable pattern. Sending the next bar early could change the current bar; waiting until the playhead reports step zero could miss its first note.
 
-A future lifecycle notification could tell TypeScript to prepare more data. The [native sequencer](004-sequencer-architecture.md) would still own the boundary itself. No queued pattern swap or reliable bar callback exists in the current browser API.
+For explicit [score replacements](../../packages/sloop/README.md#applying-a-complete-score), the worklet now holds one pending snapshot separately. It checks the firmware clock between render blocks and applies the latest score before the first events of the next global bar. The main thread gets an acknowledgement, not a recurring bar callback. This tests manual replacement, not continuous generation of evolving parts.
 
 ## Open questions and reasons to revisit
 

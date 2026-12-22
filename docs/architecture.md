@@ -24,6 +24,8 @@ Demo ← @plaything/sloop ← positions / load ← AudioWorklet
 
 The [sound check](../apps/sloop-poc/README.md) sends live notes and drum hits. The [sequencer demo](../apps/sloop-sequencer/README.md) also writes concrete steps for three synth tracks and one drum track. The [TypeScript API](../packages/sloop/README.md) sends edits to the worklet. Once a pattern is loaded, the firmware can repeat it without a JavaScript callback for every note.
 
+The JavaScript scratchpad prepares a complete [score](../packages/sloop/README.md#applying-a-complete-score) in memory. While playing, the worklet can hold one replacement until the next global bar. The browser firmware reports the crossing before the first block of the new bar; the worklet applies the differences there and acknowledges the swap.
+
 The return path is for observation. A playhead update tells the UI which steps the firmware has already reached. It is **not** a signal to schedule those steps. A one-step loop can repeat without a position change at all.
 
 ## Proposed composition path
@@ -34,7 +36,7 @@ Fluid program → composition IR → evaluate a musical interval → compile SLO
                                     firmware plays current pattern while next waits
 ```
 
-For example, a program might give each hi-hat hit a 60% chance of playing. TypeScript could resolve those choices for the next bar while SLOOP plays this one. At the agreed boundary, the firmware would switch to the prepared steps. Neither Fluid nor this buffered handoff is implemented in Plaything today.
+For example, a program might give each hi-hat hit a 60% chance of playing. TypeScript could resolve those choices for the next bar while SLOOP plays this one. At the agreed boundary, the firmware would switch to the prepared steps. The scratchpad tests a single handoff. Fluid and automatic generation of successive intervals are not implemented.
 
 ## Maintaining the records
 

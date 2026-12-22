@@ -1,6 +1,6 @@
 import { createMemo, createSignal } from "solid-js";
 import { pads, type DrumHit, type SynthStep } from "@plaything/sloop";
-import { drumIndex, synths, kit } from "../demo";
+import { drumIndex, defaultPitches } from "../demo";
 import { noteName, numberLabel, title } from "../notes";
 import { part, type Session } from "../session";
 import type { Selection } from "../selection";
@@ -39,11 +39,9 @@ function Channel(props: {
 }) {
   const { session, index } = props;
   const drums = index === drumIndex;
-  const track = () => session.current()?.track(index + 1);
+  const track = () => session.score().track(index + 1);
   const name = () =>
-    drums
-      ? (session.current()?.drums.kit() ?? kit) + " Kit"
-      : title(track()?.presetName ?? synths[index].preset);
+    drums ? session.score().drums.kit() + " Kit" : title(track().presetName);
   return (
     <button
       class={styles.channel}
@@ -57,8 +55,7 @@ function Channel(props: {
       <span>
         <strong>{name()}</strong>
         <small>
-          {numberLabel(index + 1)} /{" "}
-          {drums ? "DRUMS" : (track()?.engineName ?? synths[index].engine)}
+          {numberLabel(index + 1)} / {drums ? "DRUMS" : track().engineName}
         </small>
       </span>
     </button>
@@ -221,7 +218,7 @@ export function Sequence(props: Props) {
     void session.run((s) => {
       const row = s.track(track + 1);
       const cell = row.step(step);
-      if (cell.read().type === "rest") cell.note(synths[track].pitch);
+      if (cell.read().type === "rest") cell.note(defaultPitches[track]);
     });
   }
 

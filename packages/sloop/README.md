@@ -62,6 +62,29 @@ sloop.play();
 | pan      | -64–63                                            | 0                    |
 | mute     | boolean                                           | false                |
 
+## Applying a complete score
+
+```ts
+import { Score } from "@plaything/sloop";
+
+const score = new Score();
+score.bpm(116);
+score.drums.step(0).hit(36);
+sloop.apply(score, "bar");
+```
+
+A new `Score` has empty patterns, default sounds and mixer settings, and no
+audio or transport. Edit it with the same BPM, track and drum controls.
+`sloop.apply(score)` replaces the whole composition immediately; omitted
+steps and locks are cleared. Applying a score doesn't start or restart playback.
+
+With `"bar"` while playing, the latest snapshot waits for the next global 4/4
+downbeat. The worklet applies differences against the live instrument before
+the first events of that bar, without resetting individual track phases.
+Listen for `change` and read `sloop.queued` to follow pending changes. Live
+edits remain immediate until the swap. An immediate replacement supersedes
+a queued one. Stopping or using Panic applies the waiting score while stopped.
+
 ## DSP load
 
 Opt in with `Sloop.create({ monitorCpu: true })`. Listen for the `cpu` event
