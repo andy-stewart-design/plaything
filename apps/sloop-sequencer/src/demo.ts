@@ -56,7 +56,6 @@ lane(42, [0, 2, 3, 6, 8, 10, 11, 14], 72)
 lane(46, [2, 10], 42)
 lane(37, [7, 15], 72)`;
 
-// Only the built-in demo is evaluated on page load. Saved text needs Run.
 export function evaluate(
   source: string,
   log: (...args: unknown[]) => void = console.log,
@@ -68,5 +67,3 @@ export function evaluate(
   });
   return score;
 }
-
-export const demoScore = evaluate(demoCode);

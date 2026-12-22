@@ -53,10 +53,7 @@ export default function Scratchpad(props: { session: Session }) {
       }),
     ],
   });
-  onSettled(() => {
-    view.focus();
-    return () => view.destroy();
-  });
+  onSettled(() => () => view.destroy());
 
   return (
     <section class={styles.panel}>

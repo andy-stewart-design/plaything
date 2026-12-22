@@ -1,9 +1,9 @@
 import { createSignal, onSettled } from "solid-js";
-import { Sloop, type Score, type CpuLoad } from "@plaything/sloop";
-import * as demo from "./demo";
+import { Sloop, Score, type CpuLoad } from "@plaything/sloop";
+import { drumIndex } from "./demo";
 
 export function part(sloop: Sloop | Score, index: number) {
-  return index === demo.drumIndex ? sloop.drums : sloop.track(index + 1);
+  return index === drumIndex ? sloop.drums : sloop.track(index + 1);
 }
 
 export function createSession() {
@@ -22,7 +22,8 @@ export function createSession() {
     revision();
     return instance;
   }
-  const score = () => current() ?? demo.demoScore;
+  const empty = new Score();
+  const score = () => current() ?? empty;
   const changed = () => refresh((n) => n + 1);
   const updateCpu = () => setCpu(instance?.cpu);
   function transport() {
@@ -42,7 +43,6 @@ export function createSession() {
       const sloop = await Sloop.create({ monitorCpu: true });
       if (disposed) return await sloop.dispose();
       instance = sloop;
-      sloop.apply(demo.demoScore);
       sloop.addEventListener("cpu", updateCpu);
       sloop.addEventListener("transport", transport);
       sloop.addEventListener("change", changed);
@@ -82,6 +82,12 @@ export function createSession() {
     positions,
     cpu,
     loading,
+    reset() {
+      setError("");
+      // Replace any queued score before stopping would apply it.
+      instance?.apply(empty);
+      instance?.panic();
+    },
     toggle: () => run((s) => (s.playing ? s.stop() : s.play())),
     score,
     settings(index: number) {

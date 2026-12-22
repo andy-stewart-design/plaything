@@ -2,14 +2,14 @@ import { createMemo, createSignal, lazy, onSettled, Show } from "solid-js";
 import { Editor } from "./components/Editor";
 import { Sequence } from "./components/Sequence";
 import { Transport } from "./components/Transport";
-import { drumIndex, demoScore, storageKey } from "./demo";
+import { drumIndex, storageKey } from "./demo";
 import { initialSelection, type Selection, type Tab } from "./selection";
 import { createSession } from "./session";
 
 const Scratchpad = lazy(() => import("./components/Scratchpad"));
 
 export default function App() {
-  const [codeOpen, setCodeOpen] = createSignal(false);
+  const [editorKey, setEditorKey] = createSignal(1);
   const session = createSession();
   const [selected, setSelection] = createSignal(initialSelection);
   const [tab, setTab] = createSignal<Tab>("Step");
@@ -57,17 +57,15 @@ export default function App() {
   function reset() {
     if (
       !window.confirm(
-        "Restore the demo? This replaces the saved code and all instrument edits.",
+        "Clear the sequencer and replace your saved code with the demo?",
       )
     )
       return;
-    void session.run((s) => {
-      s.panic();
-      s.apply(demoScore);
-      localStorage.removeItem(storageKey);
-      setCodeOpen(false);
-      select(initialSelection);
-    });
+    session.reset();
+    localStorage.removeItem(storageKey);
+    // Remount CodeMirror with the demo text and a fresh undo history.
+    setEditorKey((key) => key + 1);
+    select(initialSelection);
   }
 
   onSettled(() => {
@@ -96,13 +94,8 @@ export default function App() {
 
   return (
     <main>
-      <Transport
-        session={session}
-        reset={reset}
-        codeOpen={codeOpen()}
-        toggleCode={() => setCodeOpen((v) => !v)}
-      />
-      <Show when={codeOpen()}>
+      <Transport session={session} reset={reset} />
+      <Show keyed when={editorKey()}>
         <Scratchpad session={session} />
       </Show>
       {session.error() && <p role="alert">{session.error()}</p>}

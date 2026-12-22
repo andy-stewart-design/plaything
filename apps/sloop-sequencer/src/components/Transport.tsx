@@ -3,12 +3,7 @@ import { CpuMeter } from "./CpuMeter";
 import { Icon } from "./Icon";
 import styles from "./Transport.module.css";
 
-export function Transport(props: {
-  session: Session;
-  reset: () => void;
-  codeOpen: boolean;
-  toggleCode: () => void;
-}) {
+export function Transport(props: { session: Session; reset: () => void }) {
   const session = props.session;
   const bpm = () => session.score().bpm();
 
@@ -59,16 +54,14 @@ export function Transport(props: {
             <Icon name="plus" />
           </button>
         </div>
-        <button
-          aria-expanded={props.codeOpen ? "true" : "false"}
-          onClick={props.toggleCode}
-        >
-          Code
-        </button>
       </div>
       <div class={styles.actions}>
         <CpuMeter load={session.cpu()} />
-        <button onClick={props.reset} aria-label="Reset demo">
+        <button
+          disabled={session.loading()}
+          onClick={props.reset}
+          aria-label="Clear sequencer and restore demo code"
+        >
           <Icon name="reset" />
         </button>
         <button

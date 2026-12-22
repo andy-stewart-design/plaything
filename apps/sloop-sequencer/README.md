@@ -1,8 +1,9 @@
 # SLOOP sequencer
 
 Solid 2 demo for [@plaything/sloop](../../packages/sloop/README.md). Use localhost
-or HTTPS. Press **Play** to hear the demo. The first edit or playback gesture
-starts Web Audio. Edits live in memory until you reload or reset the demo.
+or HTTPS. The sequencer starts empty with default settings. Press **Run**
+to hear the code in the editor. **Play** starts the current grid without
+evaluating the code.
 
 ## Controls
 
@@ -18,8 +19,9 @@ starts Web Audio. Edits live in memory until you reload or reset the demo.
   stop or Panic applies a waiting score without playing it. Keep transport
   calls like `sloop.play()` out of the editor.
 - Use trusted, synchronous JavaScript only: it runs directly in the page.
-  Saved text stays in this browser and never runs automatically. Reloading
-  starts with the built-in demo on the grid; Reset also restores its code.
+  Reloading restores saved text from this browser without running it.
+- **Reset** stops playback, clears the grid and queued score, restores default
+  settings and replaces saved text with the demo code without running it.
 - **CPU:** The transport shows combined audio render load, not system CPU.
   Average and peak update about four times per second. An ≈ marks a peak
   measured over ~50 ms rather than a single audio block. Overruns count
@@ -45,7 +47,7 @@ the mixer. Track names stay in place.
 
 ## Code
 
-- `src/demo.ts` defines the initial score, used before audio starts and on reset.
+- `src/demo.ts` contains the example text and the evaluator used by Run.
 - `src/session.ts` connects the firmware API to Solid, with separate signals for
   edits and transport. Playback timing stays in the firmware.
 - `src/App.tsx` owns selection and navigation. Components and their CSS Modules
