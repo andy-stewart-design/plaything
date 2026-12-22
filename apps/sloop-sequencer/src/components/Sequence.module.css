@@ -125,7 +125,6 @@
 }
 .cell[data-playing] {
   background: color-mix(in srgb, var(--accent) 22%, var(--panel));
-  box-shadow: inset 0 -3px var(--accent);
 }
 .cell[data-playing][data-on] {
   background: #fafbff;
