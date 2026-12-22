@@ -59,6 +59,12 @@
 .fields + .fields {
   border-top: 1px solid var(--line);
 }
+.hint {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
 .panel label,
 .field {
   display: grid;

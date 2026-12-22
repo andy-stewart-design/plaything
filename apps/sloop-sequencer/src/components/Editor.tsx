@@ -4,6 +4,7 @@ import { drumIndex } from "../demo";
 import { numberLabel, title } from "../notes";
 import type { Selection, Tab } from "../selection";
 import { part, type Session } from "../session";
+import { ArpEditor } from "./ArpEditor";
 import { Slider } from "./Controls";
 import { Icon, trackIcons } from "./Icon";
 import { SoundEditor } from "./SoundEditor";
@@ -231,6 +232,9 @@ export function Editor(props: Props) {
       </Show>
       <Show when={props.tab === "Track"}>
         <TrackEditor session={props.session} selection={props.selection} />
+        <Show when={track() !== drumIndex}>
+          <ArpEditor session={props.session} track={track()} />
+        </Show>
       </Show>
     </section>
   );

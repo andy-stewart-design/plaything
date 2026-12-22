@@ -85,6 +85,44 @@ Listen for `change` and read `sloop.queued` to follow pending changes. Live
 edits remain immediate until the swap. An immediate replacement supersedes
 a queued one. Stopping or using Panic applies the waiting score while stopped.
 
+## Sequenced arpeggiator
+
+On a synth track, use a slow pattern division for chord changes and a separate
+arp rate for pulses. This works on a live `Sloop` or a `Score`:
+
+```ts
+const keys = sloop.track(2);
+keys.configure({ length: 4, division: "1/4" });
+keys.arp({ mode: "up", rate: "1/16", octaves: 1, gate: 64 });
+keys.step(0).note([60, 63, 67]);
+keys.step(1).tie();
+keys.step(2).note([56, 60, 63]);
+keys.step(3).clear();
+```
+
+A note step replaces the held chord and restarts the note order, not the clock.
+A tie continues that order. A rest releases the chord. Here the first two
+beats play C E♭ G C / E♭ G C E♭, then A♭ C E♭ A♭, then a beat of rest.
+
+`keys.arp()` returns the current settings. Pass a partial object to change
+them. Settings survive preset changes, independently of the preset's live
+keyboard arp. `keys.arp({ mode: "off" })` restores direct step playback.
+
+| Setting     | Values                                                                                                                                       | Default |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| mode        | `off`, `up`, `down`, `upDown`, `random`, `ordered`, `repeat`, `downUp`, `upOctave`, `converge`, `diverge`, `pinky`, `thumb`, `walk`, `chord` | `off`   |
+| rate        | `1/4`, `1/8`, `1/16`, `1/32`, `8T`, `16T`                                                                                                    | `1/16`  |
+| order       | `note` (by pitch) or `play` (as entered)                                                                                                     | `note`  |
+| octaves     | 1–4                                                                                                                                          | 1       |
+| gate        | 1–127 (128ths of a pulse)                                                                                                                    | 64      |
+| swing       | 0–100 on straight rates                                                                                                                      | 0       |
+| probability | 0 (never)–127 (always), per pulse                                                                                                            | 127     |
+
+The exported `arpModes`, `arpRates` and `arpOrders` list the options.
+Pulses use velocity 100 instead of step velocity, accent, slides or ratchets.
+Step locks still apply. Enabling mid-step waits for the next note step.
+A chord that falls entirely between pulses produces no attack.
+
 ## DSP load
 
 Opt in with `Sloop.create({ monitorCpu: true })`. Listen for the `cpu` event

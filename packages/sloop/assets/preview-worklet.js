@@ -42,6 +42,12 @@ export class FirmwareAudio {
       const changedSound = !before || t.engine !== before.engine || t.preset !== before.preset;
       if (changedSound) this.w.preview_track(k, t.engine, t.preset);
       t.p.forEach((v, i) => { if (changedSound || v !== before.p[i]) this.w.preview_param(k, i, v); });
+      // Sequenced arps are independent of the patch's live keyboard arp.
+      const arp = t.arp?.[0] ? t.arp : null;
+      const priorArp = before?.arp?.[0] ? before.arp : null;
+      if (k < 3 && (arp || priorArp) && (!arp || !priorArp || arp.some((v, i) => v !== priorArp[i]))) {
+        this.w.preview_arp?.(k, ...(arp ?? [0, 0, 1, 64, 0, 127, 0]));
+      }
       for (let i = 0; i < t.step.length; i++) {
         const source = [k === 3 ? t.dstep[i] : t.step[i], t.micro[i], (t.fill[i >> 2] >> ((i & 3) * 2)) & 3];
         const prior = before && [k === 3 ? before.dstep[i] : before.step[i], before.micro[i], (before.fill[i >> 2] >> ((i & 3) * 2)) & 3];

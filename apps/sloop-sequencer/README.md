@@ -42,6 +42,11 @@ evaluating the code.
   Use the arrows below the grid for lengths over 16. Shortening a loop
   preserves hidden steps. Each row has a level slider and **M** for mute.
 
+- **Arpeggiator:** On a synth's Track tab, try Division **1/4** and Arp mode
+  **Up** at **1/16**. A chord now plays four pulses per step. A tie keeps the
+  pattern moving and a rest releases the chord. See the
+  [scratchpad example](../../packages/sloop/README.md#sequenced-arpeggiator).
+
 On narrow screens, scroll the grid horizontally to reach later steps and
 the mixer. Track names stay in place.
 

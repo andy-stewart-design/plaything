@@ -1,5 +1,6 @@
 // Translate musical data to the state protocol in assets/preview-worklet.js.
 // All parameter offsets below are firmware enum values (firmware/src/core.h).
+import { arpModes, arpOrders, arpRates, type ArpSettings } from "./arp.ts";
 import { drumVelocities, kitIds, laneFor, type Kit } from "./drums.ts";
 import {
   divisions,
@@ -65,6 +66,7 @@ function trackParams(settings: TrackSettings, p: number[]) {
 export function previewSynth(
   patch: ReturnType<typeof sound>,
   pattern: SynthPattern,
+  arp?: ArpSettings,
 ) {
   const settings = pattern.controls.settings();
   const p = trackParams(settings, patch.p.slice());
@@ -72,6 +74,16 @@ export function previewSynth(
   return {
     ...patch,
     p,
+    // preview_arp arguments are separate from the preset's live keyboard arp.
+    arp: arp && [
+      arpModes.indexOf(arp.mode),
+      arpRates.indexOf(arp.rate),
+      arp.octaves,
+      arp.gate,
+      arp.swing,
+      arp.probability,
+      arpOrders.indexOf(arp.order),
+    ],
     step: pattern.steps.map(synthStep),
     locks: pattern.locks,
     micro: [],

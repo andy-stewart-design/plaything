@@ -1,3 +1,4 @@
+import { arpeggiator } from "./arp.ts";
 import { check } from "./check.ts";
 import { kits, type Kit } from "./drums.ts";
 import { drumPattern, synthPattern } from "./pattern.ts";
@@ -21,11 +22,13 @@ export class Score {
   ].map((patch) => {
     const changed = () => this.changed();
     const pattern = synthPattern(changed);
+    const { arp, replace: replaceArp } = arpeggiator(changed);
     const controls = Object.assign(
       trackSound(patch, changed),
       pattern.controls,
+      { arp },
     );
-    return { patch, pattern, controls };
+    return { patch, pattern, controls, replaceArp };
   });
   private readonly rhythm = drumPattern(() => this.changed());
 
@@ -58,17 +61,18 @@ export class Score {
   replace(source: Score) {
     this.tempo = source.tempo;
     this.kit = source.kit;
-    this.synths.forEach(({ patch, pattern }, index) => {
+    this.synths.forEach(({ patch, pattern, replaceArp }, index) => {
       const next = source.synths[index]!;
       Object.assign(patch, structuredClone(next.patch));
       pattern.replace(next.pattern);
+      replaceArp(next.controls.arp());
     });
     this.rhythm.replace(source.rhythm);
   }
 
   preview() {
-    const tracks = this.synths.map(({ patch, pattern }) =>
-      previewSynth(patch, pattern),
+    const tracks = this.synths.map(({ patch, pattern, controls }) =>
+      previewSynth(patch, pattern, controls.arp()),
     );
     return previewState(this.tempo, tracks, this.rhythm, this.kit);
   }

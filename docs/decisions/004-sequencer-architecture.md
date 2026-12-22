@@ -26,7 +26,7 @@ Earlier Fluid work already derived step grids from patterns before compiling tim
 
 - Current capacity: 1–64 steps per track, four notes per synth step, 24 distinct step/parameter locks per track. These are potential firmware changes, not promises to expand the limits.
 - A chord shares step timing. A tie extends the preceding group. Holding C for seven steps while adding G on step five with its own independent release is **not** equivalent to a sequence of chord steps and ties. Switching the synth to polyphonic mode does not fix this.
-- The arpeggiator operates on held notes, so it needs an explicit input model rather than another step flag.
+- With the [sequenced arpeggiator](../../packages/sloop/README.md#sequenced-arpeggiator) enabled, each note step supplies a held chord to the native arp. Ties extend it and rests release it. This input is separate from live keys and the arp runs at its own subdivision of the firmware clock.
 - The [transport reports](../../packages/sloop/README.md#transport-and-state) show what has already rendered. They are useful for display, not for triggering notes or detecting every loop boundary.
 
 ## Open questions and reasons to revisit

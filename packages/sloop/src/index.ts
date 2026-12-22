@@ -4,6 +4,7 @@ import { Score } from "./score.ts";
 import { sound } from "./sounds.ts";
 
 export { Score };
+export { arpModes, arpRates, arpOrders, type ArpSettings } from "./arp.ts";
 export { drumVelocities, kits, pads, type Kit } from "./drums.ts";
 export {
   divisions,

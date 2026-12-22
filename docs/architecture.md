@@ -23,7 +23,7 @@ Demo → @plaything/sloop → state / commands → AudioWorklet → SLOOP WASM �
 Demo ← @plaything/sloop ← positions / load ← AudioWorklet
 ```
 
-The [sound check](../apps/sloop-poc/README.md) sends live notes and drum hits. The [sequencer demo](../apps/sloop-sequencer/README.md) also writes concrete steps for three synth tracks and one drum track. The [TypeScript API](../packages/sloop/README.md) sends edits to the worklet. Once a pattern is loaded, the firmware can repeat it without a JavaScript callback for every note.
+The [sound check](../apps/sloop-poc/README.md) sends live notes and drum hits. The [sequencer demo](../apps/sloop-sequencer/README.md) also writes concrete steps for three synth tracks and one drum track. The [TypeScript API](../packages/sloop/README.md) sends edits to the worklet. Once a pattern is loaded, the firmware can repeat it without a JavaScript callback for every note. On synth tracks it can also [arpeggiate sequenced chords](../packages/sloop/README.md#sequenced-arpeggiator) at a separate rate.
 
 The JavaScript scratchpad prepares a complete [score](../packages/sloop/README.md#applying-a-complete-score) in memory. While playing, the worklet can hold one replacement until the next global bar. The browser firmware reports the crossing before the first block of the new bar; the worklet applies the differences there and acknowledges the swap.
 
