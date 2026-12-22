@@ -62,6 +62,12 @@ sloop.play();
 | pan      | -64–63                                            | 0                    |
 | mute     | boolean                                           | false                |
 
+Synth tracks also accept `strum` (integer milliseconds, −60 to +60, default 0).
+For example, `keys.configure({ strum: 20 })` starts each note of a sequenced
+chord 20 ms after the previous one, lowest pitch first. Use `-20` for highest
+first, or `0` for simultaneous notes. Read it with `keys.settings().strum`.
+Short gates can cut off late notes. Strum doesn't apply to arpeggiator pulses.
+
 ## Applying a complete score
 
 ```ts

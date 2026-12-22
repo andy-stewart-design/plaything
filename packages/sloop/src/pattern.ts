@@ -23,6 +23,20 @@ export type TrackSettings = {
   mute: boolean;
 };
 
+export type SynthTrackSettings = TrackSettings & {
+  /** Milliseconds between chord notes. Positive plays low to high. */
+  strum: number;
+};
+
+const defaults: TrackSettings = {
+  length: 16,
+  division: "1/16",
+  swing: 0,
+  level: 104,
+  pan: 0,
+  mute: false,
+};
+
 // Only destinations that survive an engine change. The preview validates
 // engine-specific locks against the *rendering* engine, not the pending one.
 const synthLocks = {
@@ -35,24 +49,20 @@ const synthLocks = {
 };
 const drumLocks = { pan: 39 }; // Drum level is a global, not a track parameter.
 
-function pattern<T, Name extends string>(
+function pattern<
+  T,
+  Name extends string,
+  Settings extends TrackSettings | SynthTrackSettings,
+>(
   empty: T,
   targets: Record<Name, number>,
-  level: number,
+  settings: Settings,
   changed: () => void,
 ) {
-  let settings: TrackSettings = {
-    length: 16,
-    division: "1/16",
-    swing: 0,
-    level,
-    pan: 0,
-    mute: false,
-  };
   const steps: T[] = [];
   const locks: { step: number; param: number; value: number }[] = [];
 
-  function configure(patch: Partial<TrackSettings>) {
+  function configure(patch: Partial<Settings>) {
     for (const key of Object.keys(patch)) {
       if (!Object.hasOwn(settings, key))
         throw new RangeError(`Unknown track setting: ${key}`);
@@ -62,6 +72,7 @@ function pattern<T, Name extends string>(
     if (!divisions.includes(next.division))
       throw new RangeError(`Unknown division: ${next.division}`);
     check(next.swing, "Swing", 0, 100);
+    if ("strum" in next) check(next.strum, "Strum", -60, 60);
     check(next.level, "Level", 0, 127);
     check(next.pan, "Pan", -64, 63);
     if (typeof next.mute !== "boolean")
@@ -127,7 +138,7 @@ function pattern<T, Name extends string>(
     replace(source: {
       steps: T[];
       locks: typeof locks;
-      controls: { settings: () => TrackSettings };
+      controls: { settings: () => Settings };
     }) {
       settings = source.controls.settings();
       steps.splice(0, steps.length, ...structuredClone(source.steps));
@@ -183,10 +194,10 @@ function noteStep(pitch: number | readonly number[], options: NoteOptions) {
 }
 
 export function synthPattern(changed: () => void) {
-  const data = pattern<SynthStep, keyof typeof synthLocks>(
+  const data = pattern<SynthStep, keyof typeof synthLocks, SynthTrackSettings>(
     { type: "rest" },
     synthLocks,
-    104,
+    { ...defaults, strum: 0 },
     changed,
   );
   return {
@@ -215,10 +226,10 @@ export type DrumOptions = {
 export type DrumHit = { note: number } & Required<DrumOptions>;
 
 export function drumPattern(changed: () => void) {
-  const data = pattern<DrumHit[], keyof typeof drumLocks>(
+  const data = pattern<DrumHit[], keyof typeof drumLocks, TrackSettings>(
     [],
     drumLocks,
-    100,
+    { ...defaults, level: 100 },
     changed,
   );
   return {

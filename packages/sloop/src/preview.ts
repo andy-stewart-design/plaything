@@ -71,6 +71,7 @@ export function previewSynth(
   const settings = pattern.controls.settings();
   const p = trackParams(settings, patch.p.slice());
   p[0] = settings.level;
+  p[51] = settings.strum;
   return {
     ...patch,
     p,

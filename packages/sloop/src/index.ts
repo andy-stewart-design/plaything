@@ -9,6 +9,7 @@ export { drumVelocities, kits, pads, type Kit } from "./drums.ts";
 export {
   divisions,
   type TrackSettings,
+  type SynthTrackSettings,
   type SynthStep,
   type NoteOptions,
   type DrumHit,

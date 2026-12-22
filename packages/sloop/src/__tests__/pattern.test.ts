@@ -24,6 +24,9 @@ test("synth steps own their data and reject invalid edits before publishing", ()
   assert.throws(() => step.note(60, { ratchet: 1.5 }), RangeError);
   assert.throws(() => track.configure({ length: 65, level: 0 }), RangeError);
   assert.throws(() => track.configure({ pan: 64 }), RangeError);
+  for (const strum of [-61, 61, 1.5])
+    assert.throws(() => track.configure({ strum, level: 0 }), /Strum/);
+  assert.equal(track.settings().strum, 0);
   assert.equal(track.settings().level, 104);
   assert.equal(changes, 1);
   assert.deepEqual(step.read(), {
@@ -47,6 +50,7 @@ test("a sound change preserves the mixer, pattern, and locks including steps out
     level: 71,
     pan: -42,
     swing: 34,
+    strum: -24,
   });
   track
     .step(0)
@@ -60,6 +64,7 @@ test("a sound change preserves the mixer, pattern, and locks including steps out
   assert.equal(p[0], 71);
   assert.deepEqual(p.slice(29, 32), [4, 4, 34]);
   assert.equal(p[39], -42);
+  assert.equal(p[51], -24);
   assert.deepEqual(step[0], {
     notes: [45, 52, 55, 60],
     n: 4,
@@ -92,6 +97,11 @@ test("the lock budget counts distinct step/parameter pairs and can be reclaimed"
 
 test("drum hits replace one lane at a time and encode both ends of the lane mask", () => {
   const pattern = drumPattern(() => {});
+  const synthSettings = { length: 4, strum: 10 };
+  assert.throws(
+    () => pattern.controls.configure(synthSettings),
+    /Unknown track setting: strum/,
+  );
   const step = pattern.controls.step(3);
   step.hit(36);
   step.hit(56);

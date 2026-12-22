@@ -73,6 +73,32 @@ test("the firmware clock advances empty tracks independently and restarts on ste
   assert.deepEqual(s.positions(), [0, 0, 0, 0]);
 });
 
+test("strum delays chord notes in pitch order, reversing for negative values", () => {
+  function play(notes: number[], strum = 0) {
+    const s = session();
+    s.keys.configure({ division: "1/4", strum });
+    s.keys.step(0).note(notes);
+    s.sync();
+    s.play(1);
+    return s.render(4096).left;
+  }
+
+  const chord = [67, 60];
+  const simultaneous = play(chord);
+  for (const strum of [60, -60]) {
+    const first = play([strum > 0 ? 60 : 67]);
+    const strummed = play(chord, strum);
+    assert(audible(first));
+    assert.notDeepEqual(simultaneous.slice(0, 1024), first.slice(0, 1024));
+    // The waveform matches the first pitch alone until the second attack.
+    const onset = strummed.findIndex((sample, i) => sample !== first[i]);
+    assert(
+      Math.abs(onset - 44100 * 0.06) < 128,
+      `Second onset at frame ${onset}`,
+    );
+  }
+});
+
 test("signed pan lock affects the first note and releases on the next step", () => {
   const s = session();
   s.bass.step(0).note(60);
