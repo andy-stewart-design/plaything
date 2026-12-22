@@ -9,10 +9,11 @@ Plaything is a programmable music environment for the browser. Today, both demos
 | [001 · SLOOP as the audio engine](decisions/001-sloop-as-the-audio-engine.md)                | Accepted | Why build around one firmware?                                                  |
 | [002 · Firmware integration](decisions/002-firmware-integration.md)                          | Accepted | How do we change the firmware without requiring a compiler for app development? |
 | [003 · TypeScript API boundary](decisions/003-typescript-api-boundary.md)                    | Accepted | What belongs in the instrument API, and what belongs in its callers?            |
-| [004 · Sequencer architecture](decisions/004-sequencer-architecture.md)                      | Proposed | Who decides what plays, and who decides when?                                   |
+| [004 · Sequencer architecture](decisions/004-sequencer-architecture.md)                      | Accepted | Who decides what plays, and who decides when?                                   |
 | [005 · Fluid and the composition IR](decisions/005-fluid-and-intermediate-representation.md) | Proposed | What should evaluating a musical program produce?                               |
-| [006 · Pattern buffering](decisions/006-pattern-buffering.md)                                | Proposed | How can a finite sequencer play an evolving composition?                        |
+| [006 · Pattern buffering](decisions/006-pattern-buffering.md)                                | Accepted | How does a prepared score take effect on the next downbeat?                     |
 | [007 · MIDI integration](decisions/007-midi-integration.md)                                  | Proposed | How should external MIDI devices connect to the instrument and sequencer?       |
+| [008 · Continuous pattern generation](decisions/008-continuous-pattern-generation.md)        | Proposed | How can a pattern vary on each pass without another Run?                        |
 
 ## What runs today
 
@@ -36,7 +37,7 @@ Fluid program → composition IR → evaluate a musical interval → compile SLO
                                     firmware plays current pattern while next waits
 ```
 
-For example, a program might give each hi-hat hit a 60% chance of playing. TypeScript could resolve those choices for the next bar while SLOOP plays this one. At the agreed boundary, the firmware would switch to the prepared steps. The scratchpad tests a single handoff. Fluid and automatic generation of successive intervals are not implemented.
+For example, a program might give each hi-hat hit a 60% chance of playing. TypeScript could resolve those choices for the next bar while SLOOP plays this one. The worklet already handles a [single queued replacement](decisions/006-pattern-buffering.md). Fluid and [continuous pattern generation](decisions/008-continuous-pattern-generation.md) are proposals.
 
 ## Maintaining the records
 

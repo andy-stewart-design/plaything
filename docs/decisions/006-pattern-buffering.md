@@ -1,33 +1,25 @@
-# 006 — Prepare upcoming patterns ahead of playback
+# 006 — Buffer one score for the next global bar
 
-**Status:** Proposed · [Architecture](../architecture.md)
+**Status:** Accepted · [Architecture](../architecture.md)
 
 ## Problem
 
-A finite step pattern can repeat indefinitely, but it repeats the same decisions. Suppose a hi-hat has a 60% chance of playing on each eighth note. Rolling once when the program is evaluated produces one fixed groove. Rolling again for each bar produces an evolving part.
+A live edit changes the active pattern immediately. Sending a replacement early can change the current bar; waiting for a playhead report can miss the next bar’s first note. Track loops also need not wrap together.
 
-SLOOP’s arpeggiator has random behavior, but ordinary pattern steps do not have independent per-drum-hit probability. We want variation without adding every generator to the firmware.
+## Decision
 
-## Proposed handoff
+Keep one pending [score](../../packages/sloop/README.md#applying-a-complete-score) in the audio worklet, separate from the active [native sequencer](004-sequencer-architecture.md) state.
 
-| When                | TypeScript                                            | Firmware                                                          |
-| ------------------- | ----------------------------------------------------- | ----------------------------------------------------------------- |
-| During bar N        | Evaluate the next interval, including random choices  | Play the active pattern                                           |
-| Before the boundary | Send a complete replacement for the intended interval | Stage it without changing the active steps                        |
-| At the boundary     | No callback is required at this instant               | Switch to the prepared data before firing the first affected step |
+1. The scratchpad evaluates the whole program immediately against a fresh score. A successful **Next bar** run during playback sends a complete snapshot. A newer successful run replaces the pending one; a failed evaluation leaves both scores alone.
+2. Between render blocks, the worklet checks the firmware clock for a global 4/4 bar crossing. Before rendering the new bar’s first events, it applies only the differences from the **current live state**, including any intervening grid edits.
+3. The worklet acknowledges the swap so the UI can update. No main-thread callback is needed on the downbeat.
 
-This is a double-buffering model. A bar is an example, not a decision about the unit of exchange. The [composition IR](005-fluid-and-intermediate-representation.md) could generate many such intervals without storing an entire piece in the firmware.
+## Consequences
 
-## What the scratchpad tests today
+- The transport keeps running. A seven-step bass loop continues in phase across a sixteen-step drum bar instead of restarting at step zero.
+- A score that misses the boundary waits for the next one. **Immediate** supersedes any queued score. While stopped, replacements apply immediately. Stop and Panic also apply a waiting score without starting playback.
+- The worklet’s previous snapshot is a comparison baseline, not a second playable pattern. Keeping a separate pending snapshot avoids duplicating the firmware sequencer.
 
-For direct edits, the [worklet](../../packages/sloop/assets/preview-worklet.js) compares the latest snapshot with its previous one and writes differences into the **active** tracks. The previous snapshot is for detecting changes, not a second playable pattern. Sending the next bar early could change the current bar; waiting until the playhead reports step zero could miss its first note.
+## When to revisit
 
-For explicit [score replacements](../../packages/sloop/README.md#applying-a-complete-score), the worklet now holds one pending snapshot separately. It checks the firmware clock between render blocks and applies the latest score before the first events of the next global bar. The main thread gets an acknowledgement, not a recurring bar callback. This tests manual replacement, not continuous generation of evolving parts.
-
-## Open questions and reasons to revisit
-
-- Should swaps follow a shared bar, each track’s loop, or an explicit musical position? A seven-step bass loop need not restart with a sixteen-step drum loop.
-- How far ahead should we prepare? If data is late, should the current pattern repeat? How should stale results be discarded after an edit or restart?
-- Which state crosses the boundary, especially held notes, ties, active locks and arpeggiator state?
-
-Before adopting this approach, verify that a late main-thread update cannot cause a partial pattern, a missed first hit or an unintended retrigger. Revisit double buffering if one pending interval cannot provide enough lead time.
+Revisit the single slot if we need to queue several future changes, target a specific bar or follow individual track wraps. [Continuous pattern generation](008-continuous-pattern-generation.md) is a separate proposal about how to prepare successive scores.

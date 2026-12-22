@@ -1,4 +1,4 @@
-## When working in typescript
+## When working in TypeScript
 
 - Never manually edit lockfiles. Generate dependency and resolution changes with package-manager commands.
 - When adding a package to a project, add it with an install command instead of manually editing `package.json` directly.

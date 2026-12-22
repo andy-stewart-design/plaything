@@ -1,14 +1,14 @@
 # 004 — Coordinate TypeScript composition with the native sequencer
 
-**Status:** Proposed · [Architecture](../architecture.md)
+**Status:** Accepted · [Architecture](../architecture.md)
 
-## Proposal
+## Decision
 
-**Fluid decides what to play. SLOOP decides precisely when to play it.**
+**TypeScript decides what to play. SLOOP decides when to play it.**
 
-The native sequencer already plays the demo. The proposal is to keep it responsible for timing when we add programmable composition, rather than introduce another sequencer.
+The grid and JavaScript scratchpad use the [instrument API](003-typescript-api-boundary.md) to prepare concrete steps. SLOOP’s native sequencer advances each track against rendered audio frames and executes note gates, ties, slides, ratchets and parameter locks. We use this clock for [bar-aligned score changes](006-pattern-buffering.md) too.
 
-TypeScript would evaluate musical expressions, resolve randomness and compile a bounded interval into concrete steps. SLOOP would advance each track against rendered audio frames and execute note gates, ties, slides, ratchets and parameter locks. The arpeggiator operates on held notes, so it needs an explicit input model rather than being treated as another step flag.
+This division works without a second scheduler or a particular composition language. The proposed [Fluid composition IR](005-fluid-and-intermediate-representation.md) could produce the same steps.
 
 ## Alternatives considered
 
@@ -26,8 +26,9 @@ Earlier Fluid work already derived step grids from patterns before compiling tim
 
 - Current capacity: 1–64 steps per track, four notes per synth step, 24 distinct step/parameter locks per track. These are potential firmware changes, not promises to expand the limits.
 - A chord shares step timing. A tie extends the preceding group. Holding C for seven steps while adding G on step five with its own independent release is **not** equivalent to a sequence of chord steps and ties. Switching the synth to polyphonic mode does not fix this.
+- The arpeggiator operates on held notes, so it needs an explicit input model rather than another step flag.
 - The [transport reports](../../packages/sloop/README.md#transport-and-state) show what has already rendered. They are useful for display, not for triggering notes or detecting every loop boundary.
 
 ## Open questions and reasons to revisit
 
-Which subdivisions and gate lengths must compile exactly? What should happen when an expression cannot be represented without retriggering notes or changing timing? Revisit native sequencing if common musical phrases require those compromises. The [buffering proposal](006-pattern-buffering.md) addresses piece length, not independent note durations.
+Which subdivisions and gate lengths must compile exactly? What should happen when an expression cannot be represented without retriggering notes or changing timing? Revisit native sequencing if common musical phrases require those compromises. [Pattern buffering](006-pattern-buffering.md) changes when a score takes effect, not which note durations it can express.
