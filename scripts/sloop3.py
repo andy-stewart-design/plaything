@@ -31,10 +31,21 @@ def catalog():
     presets = [p for engine in engines for p in engine['presets']]
     kits = sounds['kits']
     references = [(e['name'], p['name'], p['id']) for e in engines for p in e['presets'] if p.get('reference')]
-    if (len(engines) != 13 or len(presets) != 158 or len(kits) != 37 or
+    jacquard = [p for e in engines if e['name'] == 'JACQUARD' for p in e['presets']]
+    if (len(engines) != 14 or len(presets) != 172 or len(kits) != 37 or
             references != [('ANALOG', 'INIT', 194)] or
-            sorted(p['id'] for p in presets + kits) != list(range(195))):
-        sys.exit('Unexpected SLOOP 3 catalog. Check the factory IDs and browser reference patch.')
+            [p['id'] for p in jacquard] != list(range(195, 209)) or
+            sorted(p['id'] for p in presets + kits) != list(range(209))):
+        sys.exit('Unexpected SLOOP 3 catalog. Check the factory, reference and Jacquard IDs.')
+    for p in presets + kits:
+        if len(p['sends']) != 3 or not all(0 <= level <= 127 for level in p['sends']):
+            sys.exit(f"Invalid sends for {p['name']}")
+    for p in jacquard:
+        targets = set()
+        for route in p['routes']:
+            if len(route) != 10 or route[0] not in range(1, 6) or route[0] in targets:
+                sys.exit(f"Invalid Jacquard modulation route for {p['name']}")
+            targets.add(route[0])
     return data
 
 
@@ -51,6 +62,8 @@ def main():
         'worklet.mjs': (BROWSER / 'worklet.mjs').read_bytes(),
         'CREDITS-SAMPLES.txt': (FORK / 'assets/CREDITS-SAMPLES.txt').read_bytes(),
         'LICENSE.txt': (FORK / 'LICENSE').read_bytes(),
+        'LOOM-NOTICE.txt': (BROWSER / 'LOOM-NOTICE.txt').read_bytes(),
+        'MPL-2.0.txt': (BROWSER / 'MPL-2.0.txt').read_bytes(),
         'factory.json': catalog(),
     }
     if args.command == 'sync':
@@ -67,6 +80,7 @@ def main():
 
     # The WASM compared to native C is byte-identical to the packaged one.
     run(sys.executable, BROWSER / 'test_native.py')
+    run(sys.executable, BROWSER / 'test_jacquard.py')
     run('node', '--test', BROWSER / 'test_worklet.mjs',
         env={**os.environ, 'SLOOP3_WASM': str(TARGET / 'sloop3.wasm'),
              'SLOOP3_WORKLET': str(TARGET / 'worklet.mjs')})

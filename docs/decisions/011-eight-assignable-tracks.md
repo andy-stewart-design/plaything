@@ -1,14 +1,16 @@
 # 011 — Make eight instrument tracks freely assignable
 
-**Status:** Proposed · [Architecture](../architecture.md)
+**Status:** Accepted · [Architecture](../architecture.md)
 
 ## Problem
 
 With a single dedicated drum track, all 16 pads share one clock. A second kit with a five-step loop should be able to play against a sixteen-step kick without a second transport. The [eight-track experiment](../research/eight-track-experiment.md) demonstrated this on SLOOP 3's existing eight mixer strips.
 
-## Proposal
+## Decision
 
 For the [SLOOP 3 migration](009-sloop-3-migration.md), address **eight stable slots**, numbered 1–8 in TypeScript and 0–7 in firmware. Start with seven synths and a kit on track 8. No slot is permanently reserved. A kit is one instrument with 16 lanes, not 16 tracks.
+
+The [browser host](../../vendor/sloop3-fm1/browser/README.md) implements this layout; hardware retains its original five sequencer tracks. The following are implications for the proposed API, editor and score migration, not features of the current SLOOP 2 apps:
 
 - Select a synth with `track.engine(name)` or drums with `track.kit(name)`. Inspect the current kind before auditioning. Reject incompatible commands rather than interpreting a MIDI pitch as a lane.
 - Each slot retains its handle, mixer level, pan, mute, length, division and clock phase across role changes. Report playheads in slot order. All slots share one voice budget.
@@ -17,7 +19,7 @@ For the [SLOOP 3 migration](009-sloop-3-migration.md), address **eight stable sl
 
 ## Alternatives and consequences
 
-Four synths plus drums matches the current packaged SLOOP 3 host. Seven plus a fixed kit would be simpler but still precludes independent kit clocks. Per-lane clocks are a separate feature. Eight slots cost more sequencer memory and do not guarantee more simultaneous voices.
+Four synths plus drums matched the original SLOOP 3 host. Seven plus a fixed kit would be simpler but still precludes independent kit clocks. Per-lane clocks are a separate feature. Eight slots cost more sequencer memory and do not guarantee more simultaneous voices.
 
 ## Open questions and when to revisit
 

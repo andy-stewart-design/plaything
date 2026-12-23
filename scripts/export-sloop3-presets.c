@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "controls.h"
+#include "jacquard_presets.h"
 #include "reference.h"
 #include "app/engdesc.h"
 #include "app/presets.h"
@@ -22,19 +23,52 @@ static const pdesc common[] = {
     [SP_TRIM] = {"TRIM", PF_DB, 0, 0},
 };
 
+static const char *const tables[] = {
+    "Shapes", "Nasal", "Grit", "Vocal", "Spiral", "Fold", "Octaves", "Glass", "Chirp",
+};
+static const char *const filters[] = {"OFF", "LP12", "LP24", "LADDER"};
+static const pdesc jacquard_controls[] = {
+    {"TABLE", PF_LIST, 9, tables}, {"SCAN", PF_NUM, 0, 0},
+    {"BEND", PF_NUM, 0, 0}, {"RIPPLE", PF_NUM, 0, 0},
+    {"CUT", PF_CUT, 0, 0}, {"RES", PF_NUM, 0, 0},
+    {"FILTER", PF_LIST, 4, filters}, {"DRIVE", PF_NUM, 0, 0},
+};
+
+static void print_sends(int chorus, int delay, int reverb)
+{
+    printf(",\"sends\":[%d,%d,%d]", chorus, delay, reverb);
+}
+
+static void print_routes(const jacquard_recipe *recipe)
+{
+    printf(",\"routes\":[");
+    for (int i = 0, sep = 0; i < JACQUARD_MAX_ROUTES; ++i) {
+        const jacquard_route *route = &recipe->routes[i];
+        if (!route->id) continue;
+        const Modulation *m = &route->source;
+        printf("%s[%d,%d,%.6g,%.6g,%.6g,%.6g,%.6g,%.6g,%.6g,%d]", sep++ ? "," : "",
+               route->id, m->kind, m->low, m->high, m->period, m->attack, m->decay,
+               m->sustain, m->release, m->loop);
+    }
+    putchar(']');
+}
+
 int main(void)
 {
     static gb_sound s;
-    int nsynth = 0, nkits = 0;
+    int nsynth = 0, nkits = 0, njacquard = 0;
+    if (gb_npresets + 1 != JACQUARD_FIRST) return 1;
     puts("{\"engines\":[");
     for (int e = 0, sep = 0; e < ENG_N; ++e) {
         if (e == ENG_DRUM) continue;
         if (sep++) puts(",");
-        printf("  {\"name\":"); str(gb_edesc[e].name); puts(",\"controls\":[");
+        int jacquard = e == ENG_JACQUARD;
+        const pdesc *labels = jacquard ? jacquard_controls : gb_edesc[e].p;
+        printf("  {\"name\":"); str(jacquard ? "JACQUARD" : gb_edesc[e].name); puts(",\"controls\":[");
         for (int id = 0, csep = 0; id <= SP_TRIM; ++id) {
             gb_pd d = control_range(e, id);
             if (d.min == d.max) continue;
-            const pdesc *label = id < SP_ATK ? &gb_edesc[e].p[id] : &common[id];
+            const pdesc *label = id < SP_ATK ? &labels[id] : &common[id];
             if (!label->name || !label->name[0]) return 1;
             if (csep++) puts(",");
             printf("    {\"id\":%d,\"name\":", id); str(label->name);
@@ -51,9 +85,14 @@ int main(void)
             putchar('}');
         }
         puts("\n  ],\"presets\":[");
-        for (int i = 0, psep = 0; i <= gb_npresets; ++i) {
+        int end = jacquard ? JACQUARD_FIRST + JACQUARD_COUNT : gb_npresets + 1;
+        for (int i = jacquard ? JACQUARD_FIRST : 0, psep = 0; i < end; ++i) {
+            const jacquard_recipe *recipe = jacquard_preset(i);
             int reference = i == gb_npresets;
-            if (reference) {
+            if (recipe) {
+                ++njacquard;
+                jacquard_patch(&s.trk[0].patch, recipe);
+            } else if (reference) {
                 if (e != ENG_VA) continue;
                 reference_patch(&s.trk[0].patch);
             } else {
@@ -63,7 +102,7 @@ int main(void)
             }
             const gb_patch *p = &s.trk[0].patch;
             if (psep++) puts(",");
-            printf("    {\"id\":%d,\"name\":", i); str(reference ? "INIT" : gb_presets[i].name);
+            printf("    {\"id\":%d,\"name\":", i); str(recipe ? recipe->name : reference ? "INIT" : gb_presets[i].name);
             if (reference) printf(",\"reference\":true");
             printf(",\"values\":[");
             for (int id = 0; id <= SP_TRIM; ++id) {
@@ -72,7 +111,16 @@ int main(void)
                 if (d.min < d.max && (value < d.min || value > d.max)) return 1;
                 printf("%s%d", id ? "," : "", value);
             }
-            printf("]}");
+            putchar(']');
+            if (recipe) {
+                print_sends(recipe->chorus, recipe->delay, recipe->reverb);
+                print_routes(recipe);
+            } else if (reference) {
+                print_sends(0, 0, 0);
+            } else {
+                print_sends(gb_presets[i].fx[1], gb_presets[i].fx[2], gb_presets[i].fx[3]);
+            }
+            putchar('}');
         }
         printf("\n  ]}");
     }
@@ -80,8 +128,11 @@ int main(void)
     for (int i = 0; i < gb_npresets; ++i) {
         if (gb_presets[i].engine != ENG_DRUM) continue;
         if (nkits++) puts(",");
-        printf("  {\"id\":%d,\"name\":", i); str(gb_presets[i].name); putchar('}');
+        printf("  {\"id\":%d,\"name\":", i); str(gb_presets[i].name);
+        /* Kit loads retain track sends; the catalog describes a fresh slot. */
+        print_sends(0, 0, 0);
+        putchar('}');
     }
     puts("\n]}");
-    return nsynth != 157 || nkits != 37;
+    return nsynth != 157 || nkits != 37 || njacquard != JACQUARD_COUNT;
 }

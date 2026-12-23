@@ -6,7 +6,7 @@
 
 SLOOP already has [shared chorus, ping-pong delay and an eight-line feedback reverb](https://github.com/isod89/sloop3-fm1/blob/c49c4b94cb1934c33ade4a68c4936be85817d72d/engine/fx.c), [track inserts and a rhythmic slicer](https://github.com/isod89/sloop3-fm1/blob/c49c4b94cb1934c33ade4a68c4936be85817d72d/engine/trackfx.c), and [master performance effects](https://github.com/isod89/sloop3-fm1/blob/c49c4b94cb1934c33ade4a68c4936be85817d72d/engine/master.c) including reverse, tape stop, loops and freeze. Some insert and slicer buffers are pooled: eight assignable tracks do not guarantee eight simultaneous instances of every effect.
 
-The packaged SLOOP 3 worklet doesn't expose a general effects editor. Presets can still set sends. The [Jacquard POC](jacquard-experiment.md) exposed the three send levels for synths and kits; it did **not** import Loom's effects rack.
+The packaged SLOOP 3 worklet now exposes the three send levels for synths and kits, as tested in the [Jacquard POC](jacquard-experiment.md). It does **not** expose a general effects editor or import Loom's effects rack.
 
 Loom has two serial inserts per track, two selectable shared buses with filtered inputs and stereo returns, and a master slot. [FX I can feed FX II](https://github.com/charlesvestal/fm1-loom/blob/1e1f17d47823bc87426d99e4fcecba262779bdd7/app/engine.c#L2231-L2271): send a short pluck to delay, then put just the repeats into a large space. That's a useful routing experiment without building an arbitrary audio graph.
 

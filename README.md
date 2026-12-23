@@ -29,11 +29,11 @@ pnpm firmware:sloop3:sync
 pnpm firmware:sloop3:test
 ```
 
-- **Build** compiles the fork’s DSP, native sequencer and browser adapter, embedding its sample bank in `vendor/sloop3-fm1/build/browser/sloop3.wasm`.
-- **Sync** runs [Plaything’s native catalog exporter](scripts/export-sloop3-presets.c) against the same checkout. It writes the WASM, standalone worklet, `factory.json`, GPL text and sample credits together under [packages/sloop/assets/sloop3/](packages/sloop/assets/sloop3/). The catalog includes 157 factory synth presets, the extra ANALOG/INIT reference and 37 kits. No sibling checkout is required.
-- **Test** checks those files against the build and a fresh export without overwriting them, compares native and WASM audio, and exercises the packaged processor under Node. After changing C or samples, rebuild before syncing. A worklet-only change needs sync and test.
+- **Build** compiles the fork’s DSP, native sequencer and browser adapter with eight assignable tracks, Jacquard, per-voice filters, modulation and shared effects sends. It embeds the sample bank in `vendor/sloop3-fm1/build/browser/sloop3.wasm`.
+- **Sync** runs [Plaything’s native catalog exporter](scripts/export-sloop3-presets.c) against the same checkout. It writes the WASM, standalone worklet, `factory.json`, licenses, Loom attribution and sample credits together under [packages/sloop/assets/sloop3/](packages/sloop/assets/sloop3/). The catalog preserves the original 157 synth presets, 37 kits and ANALOG/INIT reference, adds 14 Jacquard presets (195–208), and includes default sends and Jacquard modulation routes. No sibling checkout is required.
+- **Test** checks those files against the build and a fresh export without overwriting them, compares native and WASM audio, checks Jacquard modulation, filters and sends, and exercises the packaged processor under Node. After changing C or samples, rebuild before syncing. A worklet-only change needs sync and test.
 
-Edit the source, not the copies in the package. Commit and push the browser port in the **fork first**. Then commit the new submodule pin, scripts and matching assets in **Plaything**. Distributed builds need the matching GPL source, license and sample notices. The public API and demo migration are separate work; see [ADR 009](docs/decisions/009-sloop-3-migration.md).
+Edit the source, not the copies in the package. Commit and push the browser port in the **fork first**. Then commit the new submodule pin, scripts and matching assets in **Plaything**. Provide corresponding source with distributed builds and retain the GPL and MPL texts, Loom notice and sample credits. The public API and demo migration are separate work; see [ADR 009](docs/decisions/009-sloop-3-migration.md).
 
 ## What's inside?
 

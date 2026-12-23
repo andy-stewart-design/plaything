@@ -14,8 +14,8 @@ Research records **what we learned**. The [architecture index](../architecture.m
 ## Which implementation?
 
 - **Plaything apps:** the [package API](../../packages/sloop/README.md) still uses SLOOP 2. The graphical sequencer has three synth tracks and drums.
-- **Plaything's SLOOP 3 assets:** the [separate browser build](../../README.md#sloop-3-firmware-migration-branch) at fork revision `7451f42` has four synth tracks and drums. The [browser host](../../vendor/sloop3-fm1/browser/README.md) lives in the submodule. The apps do not use these assets yet.
-- **Standalone SLOOP 3 POC:** a separate local project, `sloop3-poc`. The eight-track and Jacquard experiments changed that project only. Paths like `compare.local/` in the experiment notes are relative to that project, not files required to build Plaything.
+- **Plaything's SLOOP 3 assets:** the [separate browser build](../../README.md#sloop-3-firmware-migration-branch) now has eight assignable tracks, Jacquard, its filters and modulation, and effects sends. The [browser host](../../vendor/sloop3-fm1/browser/README.md) lives in the submodule. The apps do not use these assets yet.
+- **Standalone SLOOP 3 POC:** a separate local project, `sloop3-poc`. The experiments below describe that project's original measurements. Their firmware changes were subsequently integrated into the browser fork. Paths like `compare.local/` in the experiment notes are relative to that project, not files required to build Plaything.
 
 ## Reading and updating the evidence
 

@@ -1,12 +1,12 @@
 # 010 — Extend SLOOP with individual synthesis engines
 
-**Status:** Proposed · [Architecture](../architecture.md)
+**Status:** Accepted · [Architecture](../architecture.md)
 
 ## Problem
 
 We want sounds from other instruments without losing SLOOP's event timing, drums or voice management. A second firmware runtime would bring another clock, mixer and representation of a pattern. The [Jacquard experiment](../research/jacquard-experiment.md) showed that a wavetable voice can run inside SLOOP instead.
 
-## Proposal
+## Decision
 
 Add selected synthesis algorithms to the SLOOP 3 fork as **native engines in one instrument**, consistent with [ADR 001](001-sloop-as-the-audio-engine.md). Register them at build time. Keep one allocator, track mixer, sequencer and AudioWorklet. An engine owns how a voice sounds and the state it needs. SLOOP owns when the voice starts, releases or is stolen.
 
@@ -14,6 +14,8 @@ Add selected synthesis algorithms to the SLOOP 3 fork as **native engines in one
 - Share filters, envelopes and [modulation](012-modulation-as-parameter-values.md) when their semantics match. Allow a voice to supply its own articulation. Extract common code when a second instrument demonstrates the need.
 - Before distribution, record upstream revisions, licenses, modifications, asset provenance and required notices. Keep the port buildable from the pinned fork without sibling checkouts.
 - Compare the raw generator against its source, then audition complete patches at matched levels. Test sustained notes, retriggers, stolen tails, memory and worst-case render load. Document deliberate differences.
+
+The [browser build](../../vendor/sloop3-fm1/browser/README.md) registers Jacquard this way under `SLOOP_BROWSER`. Its nine wavetables, filters and 14 adapted patches are built from the fork. The [experiment](../research/jacquard-experiment.md) remains the reference for fidelity and deliberate differences. No other guest engines or general plugin interface are implied.
 
 ## Alternatives and consequences
 

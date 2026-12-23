@@ -22,6 +22,8 @@ pad.cutoff(80); // replace the cutoff motion; scan keeps moving
 - Evaluate signals on the audio thread. Distinguish musical time, elapsed audio time and the age of a note. Reusing a tempo-synced description should align phase; reusing a note envelope should not couple separate notes.
 - Include signal descriptions in a [score replacement](006-pattern-buffering.md), not live phase counters or voice state. Preserve unchanged motion and held notes where possible. Omitted overrides should restore preset behavior.
 
+The [SLOOP 3 browser host](../../vendor/sloop3-fm1/browser/README.md) already accepts encoded LFO and envelope routes on five Jacquard controls. That establishes a firmware capability, not the public signal API or its behavior across score swaps.
+
 ## Alternatives and consequences
 
 Numbered LFO slots expose a particular hardware allocation. Main-thread timers make motion depend on UI scheduling. Rendering signals natively instead requires explicit target support and bounded work. Validate capacity before applying edits; don't silently drop a source. This is not a promise of unlimited modulation or support for every parameter.

@@ -15,8 +15,8 @@ Plaything is a programmable music environment for the browser. Today, both demos
 | [007 · MIDI integration](decisions/007-midi-integration.md)                                  | Proposed | How should external MIDI devices connect to the instrument and sequencer?       |
 | [008 · Continuous pattern generation](decisions/008-continuous-pattern-generation.md)        | Proposed | How can a pattern vary on each pass without another Run?                        |
 | [009 · SLOOP 3 migration](decisions/009-sloop-3-migration.md)                                | Proposed | How do we give notes independent timing and keep loops in phase?                |
-| [010 · Extensible synthesis engines](decisions/010-extensible-synthesis-engines.md)          | Proposed | How can we add instruments without adding another firmware runtime?             |
-| [011 · Eight freely assignable tracks](decisions/011-eight-assignable-tracks.md)             | Proposed | Can any track play either a synth or a drum kit?                                |
+| [010 · Extensible synthesis engines](decisions/010-extensible-synthesis-engines.md)          | Accepted | How can we add instruments without adding another firmware runtime?             |
+| [011 · Eight freely assignable tracks](decisions/011-eight-assignable-tracks.md)             | Accepted | Can any track play either a synth or a drum kit?                                |
 | [012 · Modulation as parameter values](decisions/012-modulation-as-parameter-values.md)      | Proposed | How can a parameter accept either a number or a signal?                         |
 
 ## Research
@@ -45,7 +45,7 @@ The return path is for observation. A playhead update tells the UI which steps t
 
 [ADR 009](decisions/009-sloop-3-migration.md) proposes replacing the current SLOOP 2 backend, not adding a second instrument. The grid would edit individually timed notes and drum hits. The native sequencer would still own playback, but the browser host would split its clock advance at the bar boundary so a queued score can take over without restarting independent loops.
 
-The [SLOOP 3 build and sync workflow](../README.md#sloop-3-firmware-migration-branch) now produces a separate set of browser assets. Neither demo nor the public API selects them yet. The packaged host has four synth tracks and a kit. The [eight assignable tracks](decisions/011-eight-assignable-tracks.md) and [Jacquard](research/jacquard-experiment.md) run only in a separate prototype. The packaged build also excludes the phase-preserving timing experiment.
+The [SLOOP 3 build and sync workflow](../README.md#sloop-3-firmware-migration-branch) now produces a separate set of browser assets. Neither demo nor the public API selects them yet. The packaged browser host now supports [eight assignable tracks](decisions/011-eight-assignable-tracks.md), [Jacquard](research/jacquard-experiment.md) with per-voice filters and modulation, and chorus, delay and reverb sends. It still applies pattern edits immediately; phase-preserving score replacement remains experimental.
 
 ## Proposed composition path
 
