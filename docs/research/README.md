@@ -1,0 +1,24 @@
+# Plaything research
+
+Research records **what we learned**. The [architecture index](../architecture.md) records **what we decided** and which proposals are still open. A successful experiment is not an accepted decision.
+
+| Question                                                     | Start here                                                      |
+| ------------------------------------------------------------ | --------------------------------------------------------------- |
+| Why not switch to Loom for eight tracks and its instruments? | [SLOOP 3 vs LOOM-8](sloop-vs-loom.md)                           |
+| How far did one SLOOP instance stretch?                      | [Eight-track experiment](eight-track-experiment.md)             |
+| What would it take to bring across another voice?            | [Loom synthesis engines](loom-synthesis-engines.md)             |
+| Which sounds and performance features could we reuse?        | [Loom effects and other features](loom-effects-and-features.md) |
+| What matched Loom, and what sounds different?                | [Jacquard experiment](jacquard-experiment.md)                   |
+| What does it mean to give a parameter a signal?              | [Modulation](modulation.md)                                     |
+
+## Which implementation?
+
+- **Plaything apps:** the [package API](../../packages/sloop/README.md) still uses SLOOP 2. The graphical sequencer has three synth tracks and drums.
+- **Plaything's SLOOP 3 assets:** the [separate browser build](../../README.md#sloop-3-firmware-migration-branch) at fork revision `7451f42` has four synth tracks and drums. The [browser host](../../vendor/sloop3-fm1/browser/README.md) lives in the submodule. The apps do not use these assets yet.
+- **Standalone SLOOP 3 POC:** a separate local project, `sloop3-poc`. The eight-track and Jacquard experiments changed that project only. Paths like `compare.local/` in the experiment notes are relative to that project, not files required to build Plaything.
+
+## Reading and updating the evidence
+
+**Source inspection** describes code at a specific revision: [SLOOP 3 `c49c4b9`](https://github.com/isod89/sloop3-fm1/blob/c49c4b94cb1934c33ade4a68c4936be85817d72d/README.md) and [LOOM-8 `1e1f17d`](https://github.com/charlesvestal/fm1-loom/blob/1e1f17d47823bc87426d99e4fcecba262779bdd7/README.md) unless noted. **Measured** results apply to the specified build and workload. **Ideas and estimates** are unverified; use them to choose the next experiment, not as a delivery plan.
+
+Keep notes short enough to answer a question. When repeating a test, record the build, workload, comparison method and limitations. Keep earlier results identifiable. Link to the relevant ADR rather than duplicating its status or turning a research note into a requirement.

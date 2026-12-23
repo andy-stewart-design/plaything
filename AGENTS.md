@@ -10,3 +10,7 @@
 ## Architecture decisions
 
 Before making architectural changes, read [the architecture overview](docs/architecture.md) and the relevant records in `docs/decisions/`. Follow accepted decisions; treat proposals as open questions, not implementation requirements. When a decision changes, update its record and the index.
+
+## Research
+
+Check the [research index](docs/research/README.md) before investigating or implementing a feature. Research records what we learned, not what we decided. Distinguish source inspection, measured results and untested ideas. Include the revision and test conditions where relevant. Link decisions to their evidence; don't treat a standalone experiment as a package feature or build dependency.
