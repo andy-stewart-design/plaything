@@ -14,6 +14,7 @@ Plaything is a programmable music environment for the browser. Today, both demos
 | [006 · Pattern buffering](decisions/006-pattern-buffering.md)                                | Accepted | How does a prepared score take effect on the next downbeat?                     |
 | [007 · MIDI integration](decisions/007-midi-integration.md)                                  | Proposed | How should external MIDI devices connect to the instrument and sequencer?       |
 | [008 · Continuous pattern generation](decisions/008-continuous-pattern-generation.md)        | Proposed | How can a pattern vary on each pass without another Run?                        |
+| [009 · SLOOP 3 migration](decisions/009-sloop-3-migration.md)                                | Proposed | How do we give notes independent timing and keep loops in phase?                |
 
 ## What runs today
 
@@ -28,6 +29,12 @@ The [sound check](../apps/sloop-poc/README.md) sends live notes and drum hits. T
 The JavaScript scratchpad prepares a complete [score](../packages/sloop/README.md#applying-a-complete-score) in memory. While playing, the worklet can hold one replacement until the next global bar. The browser firmware reports the crossing before the first block of the new bar; the worklet applies the differences there and acknowledges the swap.
 
 The return path is for observation. A playhead update tells the UI which steps the firmware has already reached. It is **not** a signal to schedule those steps. A one-step loop can repeat without a position change at all.
+
+## Proposed SLOOP 3 migration
+
+[ADR 009](decisions/009-sloop-3-migration.md) proposes replacing the current SLOOP 2 backend, not adding a second instrument. The grid would edit individually timed notes and drum hits. The native sequencer would still own playback, but the browser host would split its clock advance at the bar boundary so a queued score can take over without restarting independent loops.
+
+The SLOOP 3 browser prototype and timing experiment are separate from Plaything. The current package, demos and firmware pin still use SLOOP 2.
 
 ## Proposed composition path
 
