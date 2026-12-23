@@ -34,7 +34,7 @@ The return path is for observation. A playhead update tells the UI which steps t
 
 [ADR 009](decisions/009-sloop-3-migration.md) proposes replacing the current SLOOP 2 backend, not adding a second instrument. The grid would edit individually timed notes and drum hits. The native sequencer would still own playback, but the browser host would split its clock advance at the bar boundary so a queued score can take over without restarting independent loops.
 
-The SLOOP 3 browser prototype and timing experiment are separate from Plaything. The current package, demos and firmware pin still use SLOOP 2.
+The [SLOOP 3 build and sync workflow](../README.md#sloop-3-firmware-migration-branch) now produces a separate set of browser assets. Neither demo nor the public API selects them yet. The phase-preserving timing experiment is not part of that build.
 
 ## Proposed composition path
 

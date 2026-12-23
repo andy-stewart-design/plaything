@@ -18,6 +18,23 @@ The first command checks out the pinned [SLOOP fork](https://github.com/andy-ste
 
 When updating the pin, push the firmware commit to the fork first, then commit the submodule pointer and all three generated files together in Plaything. See [SLOOP licensing](vendor/sloop-fm1/LICENSING.md) before distributing a build.
 
+### SLOOP 3 firmware (migration branch)
+
+The SLOOP 2 commands above still supply both demos. The [SLOOP 3 fork](https://github.com/andy-stewart-design/sloop3-fm1) has a separate [browser host and worklet](vendor/sloop3-fm1/browser/README.md). To refresh the SLOOP 3 assets from an initialized fork, use Node 24, Python 3, clang and Emscripten (override compilers with `CC` and `EMCC`):
+
+```sh
+git submodule update --init vendor/sloop3-fm1  # fresh checkout only
+pnpm firmware:sloop3:build
+pnpm firmware:sloop3:sync
+pnpm firmware:sloop3:test
+```
+
+- **Build** compiles the fork’s DSP, native sequencer and browser adapter, embedding its sample bank in `vendor/sloop3-fm1/build/browser/sloop3.wasm`.
+- **Sync** runs [Plaything’s native catalog exporter](scripts/export-sloop3-presets.c) against the same checkout. It writes the WASM, standalone worklet, `factory.json`, GPL text and sample credits together under [packages/sloop/assets/sloop3/](packages/sloop/assets/sloop3/). The catalog includes 157 factory synth presets, the extra ANALOG/INIT reference and 37 kits. No sibling checkout is required.
+- **Test** checks those files against the build and a fresh export without overwriting them, compares native and WASM audio, and exercises the packaged processor under Node. After changing C or samples, rebuild before syncing. A worklet-only change needs sync and test.
+
+Edit the source, not the copies in the package. Commit and push the browser port in the **fork first**. Then commit the new submodule pin, scripts and matching assets in **Plaything**. Distributed builds need the matching GPL source, license and sample notices. The public API and demo migration are separate work; see [ADR 009](docs/decisions/009-sloop-3-migration.md).
+
 ## What's inside?
 
 This Turborepo includes the following packages/apps:
