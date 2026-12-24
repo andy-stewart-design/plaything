@@ -1,0 +1,151 @@
+import { check } from "../check.ts";
+import { drumSound, synthSound, type Sends } from "./catalog.ts";
+import {
+  drumHandle,
+  synthHandle,
+  type Drums,
+  type Instrument,
+  type Sound,
+  type Synth,
+} from "./instrument.ts";
+import { divisions, type TrackEvent } from "./pattern.ts";
+import { fields } from "./validate.ts";
+
+export type TrackSettings = {
+  length: number;
+  division: (typeof divisions)[number];
+  level: number;
+  pan: number;
+  mute: boolean;
+  sends: Sends;
+};
+
+type Edits = Partial<Omit<TrackSettings, "sends">> & { sends?: Partial<Sends> };
+
+type Setting = {
+  [K in keyof Edits]-?: [key: K, value: Required<Edits>[K]];
+}[keyof Edits];
+
+function configure(settings: TrackSettings, patch: Edits) {
+  fields(patch, Object.keys(settings), "track");
+  const next = { ...settings, ...patch, sends: settings.sends };
+  check(next.length, "length", 1, 128);
+  if (!divisions.includes(next.division))
+    throw new RangeError(`Unknown division: ${next.division}`);
+  check(next.level, "level", 0, 127);
+  check(next.pan, "pan", -64, 63);
+  if (typeof next.mute !== "boolean")
+    throw new TypeError("mute must be boolean");
+  if (patch.sends !== undefined) {
+    fields(patch.sends, Object.keys(settings.sends), "sends");
+    next.sends = { ...settings.sends, ...patch.sends };
+    for (const [key, value] of Object.entries(next.sends))
+      check(value, key, 0, 127);
+  }
+  return next;
+}
+
+function initial(kind: Instrument["kind"]) {
+  return kind === "synth" ? synthSound("analog", "INIT") : drumSound("808");
+}
+
+export function createSlot(number: number) {
+  const first = initial(number === 8 ? "drums" : "synth");
+  let sound: Sound = first.sound;
+  let settings: TrackSettings = {
+    length: 16,
+    division: "1/16",
+    level: 89,
+    pan: 0,
+    mute: false,
+    sends: first.sends,
+  };
+  let events: TrackEvent[] = [];
+
+  function bind(assigned: Sound) {
+    function access() {
+      if (assigned !== sound)
+        throw new Error(
+          `Track ${number} was reassigned; get its current instrument`,
+        );
+      return events;
+    }
+    function setSends(sends: Sends) {
+      settings.sends = sends;
+    }
+    return assigned.kind === "synth"
+      ? Object.freeze(synthHandle(assigned, access, setSends))
+      : Object.freeze(drumHandle(assigned, access, setSends));
+  }
+
+  let current = bind(sound);
+  function instrument(): Instrument;
+  function instrument(kind: "synth"): Synth;
+  function instrument(kind: "drums"): Drums;
+  function instrument(kind: Instrument["kind"]): Instrument;
+  function instrument(kind?: Instrument["kind"]) {
+    if (!arguments.length || kind === current.kind) return current;
+    if (kind !== "synth" && kind !== "drums") {
+      throw new RangeError(`Unknown instrument: ${kind}`);
+    }
+    const next = initial(kind);
+    sound = next.sound;
+    settings.sends = next.sends;
+    events = [];
+    current = bind(sound);
+    return current;
+  }
+
+  function get(): TrackSettings;
+  function get<K extends keyof TrackSettings>(key: K): TrackSettings[K];
+  function get(key?: keyof TrackSettings) {
+    if (!arguments.length) return structuredClone(settings);
+    if (key === undefined || !Object.hasOwn(settings, key)) {
+      throw new RangeError(`Unknown track setting: ${key}`);
+    }
+    return structuredClone(settings[key]);
+  }
+
+  function set(patch: Edits): void;
+  function set(...args: Setting): void;
+  function set(...args: [Edits] | Setting) {
+    const patch = args.length === 1 ? args[0] : { [args[0]]: args[1] };
+    settings = configure(settings, patch);
+  }
+
+  const track = Object.freeze({
+    get,
+    set,
+    instrument,
+    get events() {
+      return structuredClone(events);
+    },
+    clear() {
+      events = [];
+    },
+  });
+
+  // Copy editable data only. Frozen catalog metadata can be shared.
+  function snapshot() {
+    const patch =
+      sound.kind === "synth"
+        ? { ...sound, values: structuredClone(sound.values) }
+        : { ...sound };
+    return { sound: patch, settings: get(), events: structuredClone(events) };
+  }
+
+  function replace(next: ReturnType<typeof snapshot>) {
+    if (next.sound.kind === sound.kind) {
+      Object.assign(sound, next.sound);
+    } else {
+      sound = next.sound;
+      current = bind(sound);
+    }
+    settings = next.settings;
+    events = next.events;
+  }
+
+  return { track, snapshot, replace };
+}
+
+export type Track = ReturnType<typeof createSlot>["track"];

@@ -12,15 +12,17 @@ Replace SLOOP 2 behind `@plaything/sloop`. Keep [one instrument](001-sloop-as-th
 
 ### Firmware boundary
 
-The [isolated POC revision](https://github.com/andy-stewart-design/sloop3-fm1/tree/c49c4b94cb1934c33ade4a68c4936be85817d72d) is the base of the [SLOOP 3 fork](https://github.com/andy-stewart-design/sloop3-fm1) at `vendor/sloop3-fm1`. The [side-by-side firmware build](../../README.md#sloop-3-firmware-migration-branch) follows [ADR 002](002-firmware-integration.md). The packaged browser host now implements [eight assignable tracks](011-eight-assignable-tracks.md) and a [native Jacquard engine](010-extensible-synthesis-engines.md). The public API and score replacement below remain proposals.
+The [isolated POC revision](https://github.com/andy-stewart-design/sloop3-fm1/tree/c49c4b94cb1934c33ade4a68c4936be85817d72d) is the base of the [SLOOP 3 fork](https://github.com/andy-stewart-design/sloop3-fm1) at `vendor/sloop3-fm1`. The [side-by-side firmware build](../../README.md#sloop-3-firmware-migration-branch) follows [ADR 002](002-firmware-integration.md). The packaged browser host now implements [eight assignable tracks](011-eight-assignable-tracks.md) and a [native Jacquard engine](010-extensible-synthesis-engines.md). The [detached score](../../packages/sloop/README.md#detached-sloop-3-scores) is available through a temporary subpath. Live playback and bar-aligned replacement remain proposals.
 
 The fork owns the browser host, WASM build and worklet. Plaything owns catalog export, musical validation and asset sync. Pin the published browser-port commit and ship its matching WASM, worklet, catalog and required sample credits. Neither sibling checkout is a build dependency. Keep the SLOOP 2 pin and assets usable until the replacement passes both demos; don't ship a runtime engine selector.
 
 ### Editing a score
 
-See the [imperative instrument API design](../instrument-api.md) for the complete interface. This example is **not runnable on the current branch**:
+See the [imperative instrument API design](../instrument-api.md) for the complete interface. Score edits work without an audio context:
 
 ```ts
+import { Score } from "@plaything/sloop/sloop3";
+
 const score = new Score();
 score.set("bpm", 108);
 const track = score.track(1);
@@ -34,12 +36,12 @@ const drums = score.track(8).instrument("drums");
 drums.kit("909");
 drums.step(0).hit([36, 42]);
 drums.step(0).hit(42, { velocity: 72, nudge: 0.1, condition: { chance: 60 } });
-sloop.apply(score, { quantize: "bar" });
+// Later, with the live SLOOP 3 player: sloop.apply(score, { quantize: "bar" });
 ```
 
 - [Stable slots](011-eight-assignable-tracks.md) own timing, pattern storage, mixer and sends. Typed instruments expose the appropriate step operations. Only live instruments can audition notes and hits.
 - Key events by zero-based step and MIDI pitch or GM pad. `note` and `hit` accept one pitch or an array. Add missing events and patch only named fields on existing ones. Other pitches survive. Use `step.read()`, `read(midi)`, `remove(midi)` and `clear()` for inspection and deletion. During playback a repeated pitch retriggers; overlap depends on the patch and available voices.
-- Express duration (synth only, default 1) and nudge (default 0) in **fractional local steps**. Division scales both; loop length does not. The adapter converts to 96 ticks per step, duration 1–12,288 ticks and nudge −47…+47 ticks. For example, 1.5 steps is exactly 144 ticks, while 0.1 step needs rounding. Specify rounding and readback in tests before implementation; reject unrepresentable extremes rather than wrapping into a different step. An early step-zero hit plays near the end of the loop.
+- Express duration (synth only, default 1) and nudge (default 0) in **fractional local steps**. Division scales both; loop length does not. The adapter converts to 96 ticks per step, duration 1–12,288 ticks and nudge −47…+47 ticks. The score retains the requested fraction. Convert at the playback boundary to the nearest tick, with ties away from zero: 1.5 steps is 144 ticks and −0.1 step becomes −10 ticks. Reject out-of-range values rather than wrapping into a different step. An early step-zero hit plays near the end of the loop.
 - Velocity is 1–127. SLOOP evaluates one [condition](../instrument-api.md#duration-and-nudge-are-measured-in-steps) per event, not per chord. Pads in one kit share a clock; separate kits can run at different divisions.
 - [Native capacity](https://github.com/andy-stewart-design/sloop3-fm1/blob/c49c4b94cb1934c33ade4a68c4936be85817d72d/seq/seq.h): 1–128 steps and **128 events total** per pattern. Hidden events count; editing an existing pitch at capacity does not consume another event. Validate the whole array before writing anything. Up to 32 locks are stored separately as step/parameter pairs, not per-hit overrides.
 

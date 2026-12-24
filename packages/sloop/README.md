@@ -1,5 +1,9 @@
 # @plaything/sloop
 
+The root import still supplies SLOOP 2 to both apps. During migration,
+[`@plaything/sloop/sloop3`](#detached-sloop-3-scores) exposes the new score
+model without starting audio.
+
 Call `Sloop.create()` from a user gesture on HTTPS or localhost. Each instance
 owns one AudioContext and one firmware sequencer. No JavaScript timer is needed.
 
@@ -168,3 +172,36 @@ the combined stereo render, including all four tracks, even when stopped.
 For live synth controls, see the [sound check example](../../apps/sloop-poc/README.md).
 Run `pnpm --filter @plaything/sloop test` to test the pattern API and render
 audio with the packaged worklet and WASM.
+
+## Detached SLOOP 3 scores
+
+This temporary entry point exports `Score`, the `engines`, `kits`, `pads` and
+`divisions` catalogs, and the associated TypeScript types. It does not load
+WASM or create an AudioContext. There is no live SLOOP 3 `Sloop` yet. Don't
+pass these scores to the SLOOP 2 player.
+
+```ts
+import { Score } from "@plaything/sloop/sloop3";
+
+const score = new Score();
+score.set("bpm", 108);
+const track = score.track(3);
+track.set({ length: 7, division: "1/16", level: 80 });
+
+const synth = track.instrument("synth");
+synth.engine("jacquard", "Vowel Pad");
+synth.set({
+  cutoff: 80,
+  scan: { type: "lfo", wave: "sine", range: [20, 100], bars: 4 },
+});
+track.set({ sends: { delay: 20 } }); // preserves the preset's reverb
+synth.step(0).note(60, { duration: 1.5 });
+synth.step(0).note(60, { velocity: 72 }); // keeps the duration
+console.log(synth.step(0).read(60), track.get("sends"));
+```
+
+Use `track.instrument()` to inspect without assigning. Changing between
+`"synth"` and `"drums"` clears that slot's events and invalidates its old
+instrument and step handles. Use `score.replace(other)` to copy an entire
+score without sharing mutable state. See the [instrument API](../../docs/instrument-api.md)
+for event editing, parameter values and the remaining playback work.

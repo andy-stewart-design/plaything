@@ -1,12 +1,12 @@
 # 012 — Represent modulation as a parameter value
 
-**Status:** Proposed · [Architecture](../architecture.md)
+**Status:** Accepted · [Architecture](../architecture.md)
 
 ## Problem
 
 A musician should be able to change a static cutoff into a sweep without finding a free LFO slot or scheduling JavaScript updates. Two parameters may move independently or use the same motion with different ranges.
 
-## Proposal
+## Decision
 
 Give each parameter **one assigned value**: a number or a plain description of a signal. The [imperative interface](../instrument-api.md#2-sounds-and-parameter-values) reads and writes the same representation. No separate modulation getter, hidden base value to restore, or helper constructors.
 
@@ -27,9 +27,9 @@ synth.set("cutoff", 80); // replaces only this synth's cutoff motion
 
 ## Firmware implications
 
-The [browser host](../../vendor/sloop3-fm1/browser/README.md) accepts one route per Jacquard Scan, Bend, Ripple, Cut and Res control. It ties bar rates to transport and Hz rates to elapsed audio time. Phase offsets, per-note LFOs and independent rate/mode combinations need firmware changes. Test staggered notes, tempo changes, Play restarts and voice stealing. Do not silently substitute a different clock.
+The [detached score](../../packages/sloop/README.md#detached-sloop-3-scores) validates and copies these descriptions now. That does not imply they all render yet. The [browser host](../../vendor/sloop3-fm1/browser/README.md) accepts one route per Jacquard Scan, Bend, Ripple, Cut and Res control. It ties bar rates to transport and Hz rates to elapsed audio time. Phase offsets, per-note LFOs and independent rate/mode combinations need firmware changes. Test staggered notes, tempo changes, Play restarts and voice stealing. Do not silently substitute a different clock.
 
-The current native saw falls. Expose a rising saw by default and translate the existing falling-saw recipes with reversed endpoints so their sound survives a catalog round trip. Verify the wrap point as well as the slope.
+The current native saw falls. The TypeScript catalog describes existing falling-saw recipes as rising saws with reversed endpoints. When connecting the player, verify the wrap point as well as the slope.
 
 ## Alternatives and consequences
 

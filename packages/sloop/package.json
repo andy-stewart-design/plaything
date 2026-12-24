@@ -3,7 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./sloop3": "./src/sloop3/index.ts"
+  },
   "scripts": {
     "check": "tsc --noEmit",
     "lint": "oxlint --deny-warnings src",

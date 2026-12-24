@@ -1,6 +1,6 @@
 # The imperative instrument API
 
-**Reviewed design for the SLOOP 3 migration. Not implemented yet.** The [current package](../packages/sloop/README.md) and both apps still use SLOOP 2. The [browser host](../vendor/sloop3-fm1/browser/README.md) already supplies much of the DSP, but not this TypeScript interface.
+**Detached editing is implemented. Playback is still a design.** Use the temporary [SLOOP 3 entry point](../packages/sloop/README.md#detached-sloop-3-scores) for the examples through “Preset and send order”. The root import and both apps still use SLOOP 2. The [browser host](../vendor/sloop3-fm1/browser/README.md) isn't connected to the new score yet.
 
 `@plaything/sloop` lets callers **edit, inspect and play** an instrument. A slider can change one control. A scratchpad can prepare a complete score. Both use the same editing operations. How to generate music or express it in Fluid is a [separate concern](decisions/003-typescript-api-boundary.md).
 
@@ -16,7 +16,7 @@ Reads reflect edits immediately. Values are plain data, copied on the way in and
 ## 1. Scores, tracks and instruments
 
 ```ts
-import { Score, Sloop } from "@plaything/sloop";
+import { Score } from "@plaything/sloop/sloop3";
 
 const score = new Score();
 score.set("bpm", 108);
@@ -31,9 +31,9 @@ const drums = score.track(8).instrument("drums");
 drums.kit("909");
 ```
 
-- A **Score** has no audio or transport. It starts with default sounds, empty patterns and a mixer, not the previous performance. The scratchpad evaluates against a fresh score bound to `sloop`. Loading saved text never evaluates it.
+- A **Score** has no audio or transport. It starts with default sounds, empty patterns and a mixer, not the previous performance. The existing scratchpad still evaluates against a fresh SLOOP 2 score bound to `sloop`. Loading saved text never evaluates it.
 - A **Sloop** has the same editing interface plus audio, live input, transport and monitoring. Its live instrument handles add audition commands. A score's handles don't have those methods.
-- A **track** is a stable slot, numbered 1–8. It owns the clock, pattern, mixer and sends. Seven slots start as synths; slot 8 starts as drums. Any slot can change kind. `score.replace(other)` copies another score without replacing the track handles.
+- A **track** is a stable slot, numbered 1–8. It owns the clock, pattern, mixer and sends. Slots 1–7 start on ANALOG/INIT; slot 8 starts on the 808 kit. These are also the defaults on a change of kind. Any slot can change kind. `score.replace(other)` copies another score without replacing the track handles.
 - An **instrument** exposes the sound controls and event operations appropriate to its kind. Synth steps have `note`, not `hit`; drum steps have `hit`, not `note`. TypeScript can catch those mistakes before playback.
 
 ### Inspect without assigning
@@ -56,7 +56,7 @@ sameSynth.get("cutoff"); // 80, not the factory value
 
 `synth.engine(name)` loads the engine's default preset. Pass a second name to select a specific preset in the same operation. `synth.preset(name)` loads another preset on the current engine; `drums.kit(name)` loads a kit. Validate both names before switching. Sound changes within a kind preserve events but cut the old voices on that slot. **Loading a sound also writes its [track sends](#preset-and-send-order).**
 
-Use the `engines`, `kits` and `pads` catalogs for discovery. Names are case-insensitive. Refresh the control list on sound changes: `synth.parameters` describes keys, labels, bounds, choices and modulation support. A choice has a numeric value and a display label. For example, on Jacquard, `synth.set("filter", 2)` selects LP24 and `synth.get("filter")` returns `2`.
+Use the `engines`, `kits` and `pads` catalogs for discovery. Names are case-insensitive. Read the current selection from `synth.engineName` and `synth.presetName`, or `drums.kitName`. An explicit `engine(name)` loads the first listed preset, even on a slot initialized with INIT. Refresh the control list on sound changes: `synth.parameters` describes keys, labels, bounds, choices and modulation support. A choice has a numeric value and a display label. For example, on Jacquard, `synth.set("filter", 2)` selects LP24 and `synth.get("filter")` returns `2`.
 
 ```ts
 synth.set({
@@ -143,7 +143,7 @@ hits.remove(42); // leaves 36
 
 `division` determines how long a step lasts. `length` (1–128) determines when the track repeats. At 120 BPM, `duration: 1.5` lasts 750 ms at `"1/4"` and 375 ms at `"1/8"`. Changing just the loop length doesn't change either duration. The default is one step.
 
-`nudge: 0.1` means a tenth of a step late; negative is early. An early step-zero event wraps to the end of the loop. Fractional values are requests, not promises of arbitrary precision. The adapter converts to the native grid; callers need no tick constants.
+`nudge: 0.1` means a tenth of a step late; negative is early. An early step-zero event wraps to the end of the loop. The score keeps the requested fractions exactly. Duration accepts 1/96 through 128 steps; nudge accepts −47/96 through +47/96. The playback conversion rounds to the nearest 1/96 step, with ties away from zero. For example, ±0.1 reads back as ±0.1 and converts to ±10 native ticks.
 
 Conditions are plain values: `"always"` (default), `"fill"`, `"notFill"`, `{ chance: 60 }` (10–90% by tens), or `{ pass: 2, of: 3 }` (one-based, 2–4 passes). SLOOP tests each event on each encounter. Conditions replace one another; setting `"always"` removes a restriction.
 
@@ -165,8 +165,10 @@ track.get().sends; // { chorus: 0, delay: 40, reverb: 80 }
 
 ### Live input and transport
 
+**Design only from here on.** These examples assume the future live SLOOP 3 API and a compatible score, not the current SLOOP 2 player.
+
 ```ts
-// From a user gesture:
+// From a user gesture, after the live migration:
 const sloop = await Sloop.create({ monitorCpu: true });
 sloop.apply(score);
 sloop.set({ bpm: 120, master: 1, fill: false });
@@ -207,6 +209,6 @@ next.track(3).set({ sends: { delay: 64 } }); // queued copy still has 12
 
 ## Implementation checkpoints
 
-- **Proposed defaults and limits:** 90 BPM, 16 sixteenths, level 89 (0–127), pan 0 (−64…63), unmuted, sends 0–127. Translate mixer units at the package boundary. Confirm fractional timing rounding and readback against the [native limits](decisions/009-sloop-3-migration.md#editing-a-score).
+- **Detached model:** 90 BPM, 16 sixteenths, level 89 (0–127), pan 0 (−64…63), unmuted, sends 0–127. The live adapter must translate mixer units at the package boundary and apply the [native timing limits](decisions/009-sloop-3-migration.md#editing-a-score).
 - **Firmware gaps:** explicit phase, independent clock selection and per-note LFO restart need [DSP work](decisions/012-modulation-as-parameter-values.md). Preserve the existing falling-saw presets. Next-bar replacement needs the [boundary work](decisions/009-sloop-3-migration.md#replacing-a-playing-score); never silently apply it early.
 - **App compatibility:** resolve locks, swing, ratchets, slide, accent and alternate-kit audition before migrating both apps. Use durations instead of ties. Defer sequenced arp and strum. Preserve saved code as text and report unsupported calls; don't silently rewrite or run it.
