@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import type { TestContext } from "node:test";
 
 export function mockAudio(
@@ -103,11 +104,10 @@ export function mockAudio(
   t.mock.method(globalThis, "fetch", async (input: URL) => {
     fetched.push(input.href);
     if (failure === "fetch") return new Response(null, { status: 404 });
-    // Empty, valid WASM module rather than loading or running the DSP.
+    // Compile the actual asset selected by the public entry point. Only
+    // the browser connection is mocked, not the module sent to the node.
     return new Response(
-      failure === "compile"
-        ? "invalid"
-        : Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0),
+      failure === "compile" ? "invalid" : await readFile(input),
     );
   });
   return { calls, commands, modules, fetched, contexts, worklet };

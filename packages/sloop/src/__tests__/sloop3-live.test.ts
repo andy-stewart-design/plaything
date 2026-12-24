@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
 import {
   Score,
   Sloop,
@@ -9,25 +8,7 @@ import {
   type LiveTrack,
   type Track,
 } from "@plaything/sloop/sloop3";
-import { Renderer } from "../../assets/sloop3/worklet.mjs";
-import { mockAudio } from "./support/audio.ts";
-
-async function open(t: TestContext, monitorCpu = false) {
-  const browser = mockAudio(t);
-  const pending = Sloop.create({ monitorCpu });
-  const node = await browser.worklet;
-  assert.deepEqual(browser.commands, []);
-  node.emit("ready");
-  const player = await pending;
-  t.after(() => player.dispose());
-  const messages = () => browser.commands.splice(0);
-  const take = () =>
-    messages().flatMap((message) =>
-      Array.isArray(message) && message[0] === "batch" ? message[1] : [message],
-    );
-  const initial = messages();
-  return { player, node, take, messages, initial };
-}
+import { open, renderer } from "./support/player.ts";
 
 test("initializes all eight slots and flushes validated edits before live commands", async (t) => {
   const { player, node, initial, take } = await open(t);
@@ -310,14 +291,7 @@ test("processor failure stops the live player, reports the error and closes the 
 
 test("public operations drive the packaged WASM through the real worklet renderer", async (t) => {
   const { player, node, initial, messages } = await open(t);
-  const wasm = await readFile(
-    new URL("../../assets/sloop3/sloop3.wasm", import.meta.url),
-  );
-  const dsp = new Renderer(
-    await WebAssembly.compile(wasm),
-    44100,
-    node.options.processorOptions.master,
-  );
+  const dsp = renderer(node);
   for (const command of initial) dsp.send(command);
   const render = () => {
     for (const command of messages()) dsp.send(command);

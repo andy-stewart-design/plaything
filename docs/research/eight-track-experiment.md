@@ -35,3 +35,16 @@ These are local estimates from a coarse millisecond clock, not system CPU or pro
 The local POC saved the original and experimental builds under `compare.local/five/` and `compare.local/eight/`, each with a built `site/` and `source.tar.gz`. The two demo buttons in the newer app compare **arrangements on one engine**, not binaries. Use the saved builds for a binary comparison.
 
 Before migrating, test [bar-aligned replacement](../decisions/006-pattern-buffering.md) with eight active slots, changes of instrument kind and long releases. Immediate POC edits did not establish those semantics.
+
+## Follow-up: Plaything's packaged player
+
+This is a separate measurement of `@plaything/sloop/sloop3` at Plaything `93b524b` with the browser fork checked out at `e227816`, not the standalone POC. The [playback tests](../../packages/sloop/src/__tests__/sloop3-playback.test.ts) compare both stereo channels from the public API against a second instance of the packaged renderer driven directly. All 172 synth presets and 37 × 16 kit lanes matched exactly. Fractional gates, a wrapped early note and two independent kit clocks also matched manual triggers at the expected 64-frame blocks. This verifies the TypeScript translation, not an independent synthesis implementation.
+
+**Measured:** A local Chromium 147 AudioWorklet ran a production bundle at 44.1 kHz and 120 BPM. Each test used eight slots, all three sends and 22 immediate score applications alternating pan over about 5.5 seconds. The browser harness loaded the bundled worklet via a Blob URL. Both runs reached 32 voices and reported zero render overruns.
+
+| Workload                                                  | Mean render budget |
+| --------------------------------------------------------- | -----------------: |
+| Four sustained voices per Jacquard slot, 40 LFOs in total |              11.2% |
+| Eight different kits, four hits each every two sixteenths |               4.3% |
+
+These are averages of coarse-clock CPU reports after a half-second warm-up. The worklet times rendering, not message handling, and the test does not measure device underruns. Neither run exercised queued replacement.
