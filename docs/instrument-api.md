@@ -1,6 +1,6 @@
 # The imperative instrument API
 
-**Detached editing and live playback are implemented.** Use the temporary [SLOOP 3 entry point](../packages/sloop/README.md#live-sloop-3-playback). The root import and both apps still use SLOOP 2. Next-bar replacement remains a proposal.
+**Detached editing, live playback and next-bar replacement are implemented.** Use the temporary [SLOOP 3 entry point](../packages/sloop/README.md#live-sloop-3-playback). The root import and both apps still use SLOOP 2.
 
 `@plaything/sloop` lets callers **edit, inspect and play** an instrument. A slider can change one control. A scratchpad can prepare a complete score. Both use the same editing operations. How to generate music or express it in Fluid is a [separate concern](decisions/003-typescript-api-boundary.md).
 
@@ -50,7 +50,7 @@ sameSynth.get("cutoff"); // 80, not the factory value
 
 `instrument()` never changes the slot. `instrument("synth")` returns a `Synth`; `instrument("drums")` returns `Drums`. Asking for the **current kind** returns the existing instrument unchanged. Use the no-argument form when a caller must not reassign a track.
 
-**Switching kind is destructive.** Clear only that slot's old voices, events (including hidden steps) and incompatible locks. Load the new kind's default sound and sends. Keep the slot's length, division, level, pan, mute and running phase. The editor asks before clearing work. Reject stale instrument and step handles after reassignment, including reassignment by a score swap. Never reinterpret a pitch as a pad. See [ADR 011](decisions/011-eight-assignable-tracks.md).
+**Switching kind is destructive.** Clear only that slot's old voices, events (including hidden steps). Load the new kind's default sound and sends. Keep the slot's length, division, level, pan, mute and running phase. The editor asks before clearing work. Reject stale instrument and step handles after reassignment, including reassignment by a score swap. Never reinterpret a pitch as a pad. See [ADR 011](decisions/011-eight-assignable-tracks.md).
 
 ## 2. Sounds and parameter values
 
@@ -135,7 +135,7 @@ hits.remove(42); // leaves 36
 
 **Notes and hits are additive.** The key is the step and MIDI pitch within the track. A new pitch gets defaults; a repeated pitch changes only the supplied fields. Nudge never changes identity. Arrays apply the same edit to each pitch independently. Reject duplicate pitches, invalid entries or overflow before mutating any of them.
 
-- `step.read()` returns a detached list (empty for a rest). `step.read(midi)` returns one event or `undefined`. `step.remove(midi)` removes just that event. `step.clear()` clears the position, including any locks. Clear before writing if the intention is to replace the entire chord.
+- `step.read()` returns a detached list (empty for a rest). `step.read(midi)` returns one event or `undefined`. `step.remove(midi)` removes just that event. `step.clear()` clears the position. Clear before writing if the intention is to replace the entire chord.
 - `track.events` includes step indices and hidden events, ordered by step then pitch. `track.clear()` clears the whole pattern, not its sound or settings. Steps are 0–127. Shortening a loop hides later steps; they still count toward the **128 events per track**. Capacity is not polyphony.
 - Synth notes use MIDI 0–127 and have a duration. Hits use supported GM pitches from `pads`, not internal lane numbers. Both have velocity 1–127 (default 100), nudge (default 0) and one condition.
 
@@ -199,24 +199,19 @@ sloop.play();
 const next = new Score();
 next.replace(score);
 next.track(3).set({ sends: { delay: 12 } });
-sloop.apply(next);
-next.track(3).set({ sends: { delay: 64 } }); // queued copy still has 12
+sloop.apply(next, { quantize: "bar" });
+next.track(3).set({ sends: { delay: 64 } }); // applied snapshot still has 12
 ```
 
-`apply` copies a complete score, not a patch. In this example the live mute and tempo revert to the score's settings at the swap. Master, fill, held keys and meters are not score data. Applying never starts playback.
+`apply` copies a complete score, not a patch. In this example the live mute and tempo revert to the score's settings at the swap. Master, fill, held keys and meters are not score data. Applying never starts or restarts playback.
 
-The player sends only differences, in one worklet message, without restarting playback. Loading a different preset cuts that slot's voices. Changing a pattern releases that track's sequenced notes. Reapplying an unchanged score does neither.
-
-### Proposed next-bar replacement
-
-**Not implemented:** passing a second argument to `apply` currently throws.
-
-- The scratchpad would request `sloop.apply(score, { quantize: "bar" })` by default. While playing, keep one snapshot for the next global 4/4 downbeat, observable via `queued`. An immediate replacement supersedes it. Live edits remain immediate until the swap. Latest successful Run wins; failure leaves both scores alone. Wait for the audio-thread acknowledgement before showing the replacement as active.
-- While stopped, apply immediately. A stopped scratchpad Run calls `play()` separately. Stop and Panic promote a waiting score without restarting. At a swap preserve independent track phases, unchanged motion and releases on unchanged sounds. See [ADR 006](decisions/006-pattern-buffering.md).
+- `apply(score)` takes effect immediately and supersedes any queued score. The bar option also takes effect immediately while stopped. An immediate pattern replacement can release that track's sequenced notes.
+- While playing, `{ quantize: "bar" }` queues a copied snapshot for the next global 4/4 downbeat. The latest accepted request wins; invalid calls leave the queue and active score alone. Live edits still apply immediately, but the swap replaces the score data, including intervening edits.
+- Listen for `change` when a score is queued or becomes active. Read `sloop.queued` (a read-only boolean) for an outstanding replacement; live reads switch to the queued score on worklet acknowledgement. Stop and Panic instead promote the waiting score as part of stopping, without restarting playback.
+- The queued swap preserves native track phase, unchanged motion and scheduled releases on unchanged sounds, even when the queued division changes. A changed preset or kind cuts the affected slot's voices. This is native sequencer event ordering, not a sample-accuracy guarantee. See [ADR 006](decisions/006-pattern-buffering.md).
 
 ## Implementation checkpoints
 
 - **Detached model:** 90 BPM, 16 sixteenths, level 89 (0–127), pan 0 (−64…63), unmuted, sends 0–127. The live adapter translates mixer units at the package boundary and applies the [native timing limits](decisions/009-sloop-3-migration.md#editing-a-score).
 - **Modulation:** the [browser firmware](decisions/012-modulation-as-parameter-values.md#firmware-implications) supports phase, all clock/rate combinations and per-note restart on the five Jacquard targets. The live adapter sends the assigned descriptions, not modulation samples.
-- **Score replacement:** next-bar replacement needs the [boundary work](decisions/009-sloop-3-migration.md#replacing-a-playing-score); never silently apply it early.
-- **App compatibility:** resolve locks, swing, ratchets, slide, accent and alternate-kit audition before migrating both apps. Use durations instead of ties. Defer sequenced arp and strum. Preserve saved code as text and report unsupported calls; don't silently rewrite or run it.
+- **App compatibility:** the SLOOP 3 public API has no locks or ratchets. Resolve compatibility for those, swing, slide, accent and alternate-kit audition before migrating both apps. Use durations instead of ties. Defer sequenced arp and strum. Preserve saved code as text and report unsupported calls; don't silently rewrite or run it.

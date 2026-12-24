@@ -219,10 +219,18 @@ sloop.apply(score);
 sloop.play();
 ```
 
-- `apply(score)` copies all eight tracks and tempo immediately. It doesn't
-  start or restart transport. **Next-bar replacement is not implemented**;
-  passing a second argument throws. A changed pattern releases that track's
-  sequenced notes. Unchanged presets and patterns aren't reloaded.
+- `apply(score)` copies all eight tracks and tempo immediately and cancels any
+  waiting replacement. `apply(score, { quantize: "bar" })` is also immediate
+  while stopped. Neither starts or restarts transport.
+- While playing, `{ quantize: "bar" }` queues one copied snapshot for the next
+  global 4/4 downbeat. The latest accepted request wins; later edits to the
+  source score don't change the snapshot. Listen for `change` and read the
+  boolean `sloop.queued` to observe the queue. The live score reflects the
+  queued replacement when the worklet acknowledges it.
+- At the bar, native track phase and existing releases on unchanged sounds
+  are preserved, even for a queued division change. A changed preset or kind
+  cuts that slot's voices. Immediate pattern replacement can release
+  sequenced notes on the affected track.
 - Edit the live tracks just like the score. Only live synths have
   `noteOn(midi, velocity)` and `noteOff(midi)`; only live kits have
   `hit(midi, velocity)`. Velocity defaults to 100. Mute affects the sequence,
@@ -235,5 +243,9 @@ sloop.play();
   are in dB, loudness in LUFS and render load in percent. Use
   `resetLoudness()` to start a new measurement.
 - `stop()` releases sequenced notes, leaving live keys and tails alone.
-  `panic()` stops and silences everything, even while stopped. Neither erases
-  the composition. Call `await sloop.dispose()` when finished.
+  `panic()` stops and silences everything, even while stopped. Both promote a
+  waiting score without restarting playback. Call `await sloop.dispose()`
+  when finished.
+
+The SLOOP 3 public API does not expose locks or ratchets. App and scratchpad
+compatibility is deferred to the migration.

@@ -14,6 +14,10 @@ Keep one pending [score](../../packages/sloop/README.md#applying-a-complete-scor
 2. Between render blocks, the worklet checks the firmware clock for a global 4/4 bar crossing. Before rendering the new bar’s first events, it applies only the differences from the **current live state**, including any intervening grid edits.
 3. The worklet acknowledges the swap so the UI can update. No main-thread callback is needed on the downbeat.
 
+## SLOOP 3 implementation
+
+The decision above describes the SLOOP 2 scratchpad path. The separate [SLOOP 3 player](../../packages/sloop/README.md#live-sloop-3-playback) uses `apply(score, { quantize: "bar" })` and reports queue state through `change` and `queued`. Its versioned worklet splits the native sequencer advance within the crossing block rather than waiting for the next render. See [ADR 009](009-sloop-3-migration.md#replacing-a-playing-score). Neither app nor the scratchpad has migrated.
+
 ## Consequences
 
 - The transport keeps running. A seven-step bass loop continues in phase across a sixteen-step drum bar instead of restarting at step zero.

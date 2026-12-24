@@ -162,8 +162,8 @@ test("immediate apply takes a complete copy without restarting unchanged slots o
   synth.noteOff(65);
   take();
   assert.throws(
-    () => Reflect.apply(player.apply, player, [score, { quantize: "bar" }]),
-    /immediate/,
+    () => Reflect.apply(player.apply, player, [score, { quantize: "beat" }]),
+    /quantize/,
   );
   assert.equal(track.get("level"), 32);
   assert.equal(step.read(60), undefined);
@@ -365,7 +365,8 @@ function typeContract(player: Sloop, track: LiveTrack, key: "master" | "fill") {
   player.set("fill", 1);
   // @ts-expect-error Narrow the key first
   player.set(key, true);
-  // @ts-expect-error Next-bar playback is not implemented yet
   player.apply(new Score(), { quantize: "bar" });
+  // @ts-expect-error Quantisation is an option, not a positional string
+  player.apply(new Score(), "bar");
 }
 void typeContract;

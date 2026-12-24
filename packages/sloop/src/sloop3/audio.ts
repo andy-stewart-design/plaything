@@ -21,10 +21,16 @@ export type Meters = {
 };
 
 type PositionReport = { positions: number[]; generation: number };
-export type Report = PositionReport | { cpu: CpuLoad; meters: Meters };
+type ScoreReport = { applied: number } | { discarded: number };
+export type Report =
+  PositionReport | ScoreReport | { cpu: CpuLoad; meters: Meters };
 
 type WorkletMessage =
-  "ready" | { error: string } | PositionReport | (CpuLoad & Meters);
+  | "ready"
+  | { error: string }
+  | PositionReport
+  | ScoreReport
+  | (CpuLoad & Meters);
 
 const workletUrl = new URL("../../assets/sloop3/worklet.mjs", import.meta.url);
 const wasmUrl = new URL("../../assets/sloop3/sloop3.wasm", import.meta.url);
@@ -96,7 +102,8 @@ export async function connect(
         if (data === "ready") ready();
         else if ("error" in data) onError(data.error);
         else if (live) {
-          if ("positions" in data) receive(data);
+          if ("positions" in data || "applied" in data || "discarded" in data)
+            receive(data);
           else {
             const { average, peak, overruns, coarse, ...meters } = data;
             receive({ cpu: { average, peak, overruns, coarse }, meters });

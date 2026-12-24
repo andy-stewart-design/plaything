@@ -1,13 +1,19 @@
 import { check } from "../check.ts";
 import { laneFor } from "../drums.ts";
 import { connect, type CpuLoad, type Meters, type Report } from "./audio.ts";
-import { slotCommands, type Command, type Edit } from "./commands.ts";
+import {
+  scoreCommands,
+  slotCommands,
+  type Command,
+  type Edit,
+} from "./commands.ts";
 import { defaultBpm, Score, snapshot } from "./score.ts";
 import { bindSlot, type SlotState } from "./track.ts";
 import { fields, range } from "./validate.ts";
 
 const defaultMaster = 10 ** (2 / 20);
 type Audio = Awaited<ReturnType<typeof connect>>;
+type Snapshot = ReturnType<Score[typeof snapshot]>;
 export type LiveSettings = { bpm: number; master: number; fill: boolean };
 type Setting = {
   [K in keyof LiveSettings]: [key: K, value: LiveSettings[K]];
@@ -60,9 +66,12 @@ function liveSlot(
 
   return {
     track: slot.track,
-    replace(next: SlotState) {
+    replace(next: SlotState, applied: boolean) {
       slot.replace(next);
-      dirty = true;
+      // Acknowledged changes are already audible. Establish an independent
+      // diff baseline so edits through retained handles don't mutate it.
+      if (applied) sent = slot.snapshot();
+      dirty = !applied;
       // A complete score supersedes even an unflushed explicit preset load.
       reload = false;
     },
@@ -93,6 +102,11 @@ export class Sloop extends EventTarget {
   #sent: LiveSettings | undefined;
   #playing = false;
   #generation = 0;
+  #version = 0;
+  #latest = 0;
+  // Only one score can wait on the audio thread. An earlier one may
+  // already have crossed the bar with its acknowledgement still in flight.
+  readonly #awaiting = new Map<number, Snapshot>();
   #positions = Array<number>(8).fill(-1);
   #cpu: CpuLoad | undefined;
   #meters: Meters | undefined;
@@ -161,12 +175,17 @@ export class Sloop extends EventTarget {
     this.#sent = this.#settings;
     for (const slot of this.#slots) slot.flush(edits);
     // A render quantum must never see just part of a score or grouped edit.
-    if (edits.length) this.#audio.send(["batch", edits]);
+    if (edits.length)
+      this.#audio.send(
+        this.queued ? ["batch", edits, this.#version] : ["batch", edits],
+      );
   }
 
   #perform(command: Command) {
     this.#active();
     this.#flush();
+    if (this.queued && (command[0] === "note" || command[0] === "hit"))
+      command[4] = this.#version;
     this.#audio.send(command);
   }
 
@@ -200,15 +219,50 @@ export class Sloop extends EventTarget {
     this.#changed();
   }
 
-  apply(score: Score) {
+  get queued() {
+    return this.#awaiting.size > 0;
+  }
+
+  apply(score: Score, options: { quantize?: "bar" } = {}) {
     this.#active();
-    if (arguments.length !== 1)
-      throw new RangeError("Only immediate score application is supported");
     if (!(score instanceof Score))
       throw new TypeError("Expected a SLOOP 3 Score");
+    fields(options, ["quantize"], "apply options");
+    if (options.quantize !== undefined && options.quantize !== "bar")
+      throw new RangeError('Expected quantize: "bar"');
     const next = score[snapshot]();
+    if (options.quantize === "bar" && this.#playing) {
+      const commands = scoreCommands(next);
+      this.#flush();
+      const version = ++this.#latest;
+      this.#audio.send(["queue", version, commands]);
+      this.#awaiting.set(version, next);
+      this.dispatchEvent(new Event("change"));
+      return;
+    }
+
+    // When a bar might already have passed, only the worklet knows the
+    // correct diff baseline. Even a locally identical score must cancel.
+    if (this.queued) {
+      const commands = scoreCommands(next);
+      const version = ++this.#latest;
+      this.#audio.send(["replace", version, commands]);
+      this.#awaiting.clear();
+      this.#activate(next, version);
+    } else {
+      this.#activate(next);
+    }
+  }
+
+  #activate(next: Snapshot, appliedVersion?: number) {
     this.#settings = { ...this.#settings, bpm: next.bpm };
-    this.#slots.forEach((slot, i) => slot.replace(next.slots[i]!));
+    if (appliedVersion !== undefined) {
+      this.#version = appliedVersion;
+      this.#sent = { ...this.#sent!, bpm: next.bpm };
+    }
+    this.#slots.forEach((slot, i) =>
+      slot.replace(next.slots[i]!, appliedVersion !== undefined),
+    );
     this.#pending = true;
     this.#flush();
     this.dispatchEvent(new Event("change"));
@@ -228,6 +282,18 @@ export class Sloop extends EventTarget {
   }
 
   #receive(report: Report) {
+    if ("discarded" in report) {
+      this.#awaiting.delete(report.discarded);
+      return;
+    }
+    if ("applied" in report) {
+      const next = this.#awaiting.get(report.applied);
+      if (next) {
+        this.#awaiting.delete(report.applied);
+        this.#activate(next, report.applied);
+      }
+      return;
+    }
     if ("positions" in report) {
       if (!this.#playing || report.generation !== this.#generation) return;
       this.#positions = report.positions;
@@ -261,6 +327,11 @@ export class Sloop extends EventTarget {
     if (!this.#playing) return;
     this.#playing = false;
     this.#positions.fill(-1);
+    const waiting = this.#awaiting.get(this.#latest);
+    if (waiting) {
+      this.#awaiting.clear();
+      this.#activate(waiting, this.#latest);
+    }
     this.dispatchEvent(new Event("transport"));
   }
 
@@ -278,6 +349,7 @@ export class Sloop extends EventTarget {
 
   dispose() {
     this.#disposed = true;
+    this.#awaiting.clear();
     this.#stopped();
     return this.#audio.dispose();
   }

@@ -26,6 +26,35 @@ export function renderer(node: Awaited<ReturnType<typeof open>>["node"]) {
   return new Renderer(module, node.context.sampleRate, master);
 }
 
+// Keep processor replies separate from rendering so a test can perform
+// another edit while the acknowledgement is still in flight.
+export async function queuedPlayer(t: TestContext) {
+  const { player, initial, messages, node } = await open(t);
+  const replies: unknown[] = [];
+  const { module, master } = node.options.processorOptions;
+  const dsp = new Renderer(
+    module,
+    node.context.sampleRate,
+    master,
+    (message: unknown) => {
+      replies.push(message);
+    },
+  );
+  for (const command of initial) dsp.send(command);
+  async function render(frames: number) {
+    await Promise.resolve();
+    for (const command of messages()) dsp.send(command);
+    const left = new Float32Array(frames);
+    const right = new Float32Array(frames);
+    dsp.render(left, right);
+    return [left, right];
+  }
+  function acknowledge() {
+    for (const reply of replies.splice(0)) node.emit(reply);
+  }
+  return { player, dsp, render, replies, acknowledge, module };
+}
+
 // Compare public edits against a second, independently driven worklet. Don't
 // use the TS adapter to prepare the reference: it is what we're testing.
 export async function playback(t: TestContext) {

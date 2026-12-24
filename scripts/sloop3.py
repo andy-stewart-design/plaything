@@ -81,7 +81,7 @@ def main():
     # The WASM compared to native C is byte-identical to the packaged one.
     run(sys.executable, BROWSER / 'test_native.py')
     run(sys.executable, BROWSER / 'test_jacquard.py')
-    run('node', '--test', BROWSER / 'test_worklet.mjs',
+    run('node', '--test', BROWSER / 'test_worklet.mjs', BROWSER / 'test_swap.mjs',
         env={**os.environ, 'SLOOP3_WASM': str(TARGET / 'sloop3.wasm'),
              'SLOOP3_WORKLET': str(TARGET / 'worklet.mjs')})
 

@@ -25,13 +25,14 @@ type EnvelopeSource = [
 ];
 
 export type Command =
-  | ["batch", Edit[]]
+  | ["batch", Edit[], number?]
+  | ["queue" | "replace", number, ReturnType<typeof scoreCommands>]
   | ["transport", true, number]
   | ["transport", false]
   | ["panic"]
   | ["resetLoudness"]
-  | ["note", number, number, number]
-  | ["hit", number, number, number];
+  | ["note", number, number, number, number?]
+  | ["hit", number, number, number, number?];
 
 export type Edit =
   | ["master", number]
@@ -148,11 +149,30 @@ function patternBytes({ settings: { length }, events }: SlotState) {
   return bytes;
 }
 
+// The receiver may be on a different score by the time this arrives.
+// Send both the fresh-preset edits and the defaults needed to undo live
+// edits if the same preset is still playing. Never reload it just to reset.
+export function scoreCommands({
+  bpm,
+  slots,
+}: {
+  bpm: number;
+  slots: SlotState[];
+}) {
+  const tracks = slots.map((slot, index) => {
+    const defaults: Edit[] = [];
+    const edits = slotCommands(index, slot, undefined, false, defaults);
+    return { drums: slot.sound.kind === "drums", edits, defaults };
+  });
+  return { bpm, tracks };
+}
+
 export function slotCommands(
   index: number,
   current: SlotState,
   previous?: SlotState,
   reload = false,
+  defaults?: Edit[],
 ) {
   const commands: Edit[] = [];
   const {
@@ -186,13 +206,9 @@ export function slotCommands(
       (before?.kind === "synth" ? before.values : undefined);
     for (const [key, id] of synthControlIds(sound.engineName)) {
       const value = sound.values[key];
-      if (
-        id !== undefined &&
-        value !== undefined &&
-        !sameValue(value, baseline?.[key])
-      ) {
-        commands.push(parameterCommand(index, id, value));
-      }
+      if (id === undefined || value === undefined) continue;
+      const target = sameValue(value, baseline?.[key]) ? defaults : commands;
+      target?.push(parameterCommand(index, id, value));
     }
   } else if (
     reload ||
@@ -204,13 +220,12 @@ export function slotCommands(
     sendBaseline = undefined;
   }
 
-  if (
-    sends.chorus !== sendBaseline?.chorus ||
-    sends.delay !== sendBaseline.delay ||
-    sends.reverb !== sendBaseline.reverb
-  ) {
-    commands.push(["sends", index, [sends.chorus, sends.delay, sends.reverb]]);
-  }
+  const sameSends =
+    sends.chorus === sendBaseline?.chorus &&
+    sends.delay === sendBaseline.delay &&
+    sends.reverb === sendBaseline.reverb;
+  const target = sameSends ? defaults : commands;
+  target?.push(["sends", index, [sends.chorus, sends.delay, sends.reverb]]);
   if (level !== prior?.level || pan !== prior.pan || mute !== prior.mute) {
     commands.push([
       "mixer",
