@@ -1,31 +1,29 @@
-# SLOOP sound check
+# SLOOP 3 sound check
 
-Click **Start audio** on localhost or HTTPS. Select a track, engine and preset. Use ‹ / › to browse the current engine and **Reset** to reload its factory settings. Hold A/S/D/F/G/H/J/K to audition a sound, or use the browser console:
+Click **Start audio** on localhost or HTTPS. Select a synth track, engine and preset. Use ‹ / › to browse the current engine and **Reset** to reload factory settings. Hold A/S/D/F/G/H/J/K or press the on-screen keys to audition a sound. On release, the note ends on the track where it started, even if you've selected another track. **Panic** cuts voices and effects.
+
+The app uses tracks 1–7 for synths and reserves track 8 for the drum kit. The first three start on ANALOG / 808 BOOM, DIGITAL / RHODES and SAMPLE / LOFI FLUTE; the others start on ANALOG / INIT. Engine, preset and kit names are case-insensitive. The `engines`, `kits` and `pads` exports list the factory sounds and GM pads. Changing engines loads the engine's first preset; changing a preset or kit cuts voices on that track and restores its sound and send defaults.
+
+`synth.parameters` lists each control's key, label, integer bounds and any named choices. A factory LFO or envelope is marked **LFO** or **ENV**; moving its slider replaces it with a fixed value. Use the console to edit the modulation itself. SAMPLE's percussion set maps the keys to GM notes. Melodic audition uses velocity 100; kit pads use the selected velocity (1–127). Audition doesn't write any steps.
+
+**Master** is linear gain (1× is unity). The monitor shows stereo peaks, active voices, integrated LUFS and audio render-budget usage. **Reset LUFS** resets the loudness measurement without interrupting audio.
+
+The browser console exposes the running instance as `sloop`:
 
 ```js
-const synth = sloop.track(1);
-synth.engine("analog");
-synth.preset("Acid 303");
+const synth = sloop.track(1).instrument("synth");
+synth.engine("analog", "Acid 303");
 console.log(synth.engineName, synth.presetName, synth.parameters);
-synth.set("cutoff", 90);
-synth.set("resonance", 50);
-synth.set("attack", 10);
-synth.set("release", 80);
 synth.noteOn(60);
 synth.set("cutoff", 45); // changes the held note
-synth.get("cutoff"); // 45
 synth.noteOff(60);
-sloop.drums.hit(36, 100);
-sloop.drums.hit(38, 90, "909");
+
+const drums = sloop.track(8).instrument("drums");
+drums.kit("909");
+drums.hit(38, 90);
 sloop.panic();
 ```
 
-In TypeScript, import `Sloop` from `@plaything/sloop` and call `await Sloop.create()` from a user gesture. Use `await sloop.dispose()` when finished.
+In TypeScript, import `Sloop` from `@plaything/sloop/sloop3` and call `await Sloop.create({ monitorCpu: true })` from a user gesture. The app disposes its instance when leaving the page. The package root and sequencer still use SLOOP 2.
 
-Tracks start on ANALOG / 808 BOOM, DIGITAL / RHODES and SAMPLE / LOFI FLUTE. Engine and preset names are case-insensitive. You can also pass zero-based indices. Changing engines loads its first preset; picking a preset replaces edits on that track only. The package exports `engines` with the preset names for each engine.
-
-`synth.parameters` lists the current control names, raw integer ranges and available options. The controls update when changing engines or modes. The browser demo uses factory sounds only, not uploaded samples or user FM6 banks. The SAMPLE engine's percussion set maps the keys to drum notes.
-
-The preview fixes melodic velocity at 100. The 16 drum pads take MIDI note numbers, velocity 1–127 and an optional kit: 808, 909, Trap or Techno.
-
-The preview assets are built from SLOOP (GPL-3.0-only). See [upstream licensing and third-party notices](https://github.com/isod89/sloop-fm1/blob/main/LICENSING.md) before distributing a build.
+The preview assets are built from SLOOP 3 (GPL-3.0-only). See the [firmware license](../../vendor/sloop3-fm1/LICENSE) and [sample credits](../../vendor/sloop3-fm1/assets/CREDITS-SAMPLES.txt) before distributing a build.

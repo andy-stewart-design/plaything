@@ -35,7 +35,8 @@ h1 {
     monospace;
   letter-spacing: 0.04em;
 }
-h1 span {
+h1 span,
+h2 span {
   font-size: 13px;
   font-weight: 400;
   color: var(--muted);
@@ -180,6 +181,14 @@ small {
 input {
   width: clamp(56px, 14vw, 120px);
   accent-color: #ffc68c;
+}
+.monitor meter {
+  width: 52px;
+}
+.monitor #stats {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
 footer {
   margin-top: 18px;

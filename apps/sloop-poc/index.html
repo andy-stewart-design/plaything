@@ -3,12 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SLOOP · Sound check</title>
+    <title>SLOOP 3 · Sound check</title>
   </head>
   <body>
     <main>
       <header>
-        <h1>SLOOP <span>Sound check</span></h1>
+        <h1>SLOOP 3 <span>Sound check</span></h1>
         <button id="start">Start audio</button>
       </header>
       <p id="status" role="status">
@@ -19,11 +19,7 @@
           <div class="sound">
             <label
               >Track
-              <select id="track" aria-label="Synth track">
-                <option value="1">Track 1</option>
-                <option value="2">Track 2</option>
-                <option value="3">Track 3</option>
-              </select>
+              <select id="track" aria-label="Synth track"></select>
             </label>
             <label
               >Engine
@@ -46,7 +42,7 @@
         </section>
         <section>
           <div class="bar">
-            <h2>Drum synth</h2>
+            <h2>Drum kit <span>Track 8</span></h2>
             <label
               >Velocity
               <input id="velocity" type="range" value="100" min="1" max="127"
@@ -55,8 +51,43 @@
           </div>
           <div id="pads"></div>
         </section>
+        <section class="bar monitor" aria-label="Audio monitor">
+          <label>
+            Master <span id="master-value">—</span>
+            <input
+              id="master"
+              type="range"
+              min="0"
+              max="2"
+              step="0.01"
+              value="1"
+            />
+          </label>
+          <label
+            >L
+            <meter
+              id="left"
+              min="-60"
+              max="0"
+              value="-60"
+              aria-label="Left peak (dBFS)"
+            ></meter
+          ></label>
+          <label
+            >R
+            <meter
+              id="right"
+              min="-60"
+              max="0"
+              value="-60"
+              aria-label="Right peak (dBFS)"
+            ></meter
+          ></label>
+          <span id="stats">—</span>
+          <button id="reset-loudness">Reset LUFS</button>
+        </section>
         <footer>
-          <code id="call">await Sloop.create()</code>
+          <code id="call">await Sloop.create({ monitorCpu: true })</code>
           <button id="panic">Panic</button>
         </footer>
       </fieldset>
