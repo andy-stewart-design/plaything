@@ -1,6 +1,6 @@
 # The imperative instrument API
 
-**Detached editing is implemented. Playback is still a design.** Use the temporary [SLOOP 3 entry point](../packages/sloop/README.md#detached-sloop-3-scores) for the examples through “Preset and send order”. The root import and both apps still use SLOOP 2. The [browser host](../vendor/sloop3-fm1/browser/README.md) isn't connected to the new score yet.
+**Detached editing and live playback are implemented.** Use the temporary [SLOOP 3 entry point](../packages/sloop/README.md#live-sloop-3-playback). The root import and both apps still use SLOOP 2. Next-bar replacement remains a proposal.
 
 `@plaything/sloop` lets callers **edit, inspect and play** an instrument. A slider can change one control. A scratchpad can prepare a complete score. Both use the same editing operations. How to generate music or express it in Fluid is a [separate concern](decisions/003-typescript-api-boundary.md).
 
@@ -165,10 +165,12 @@ track.get().sends; // { chorus: 0, delay: 40, reverb: 80 }
 
 ### Live input and transport
 
-**Design only from here on.** These examples assume the future live SLOOP 3 API and a compatible score, not the current SLOOP 2 player.
+The live player loads the packaged [browser host](../vendor/sloop3-fm1/browser/README.md) and waits for its first render before resolving. Use the score from the examples above.
 
 ```ts
-// From a user gesture, after the live migration:
+import { Sloop } from "@plaything/sloop/sloop3";
+
+// From a user gesture, on HTTPS or localhost:
 const sloop = await Sloop.create({ monitorCpu: true });
 sloop.apply(score);
 sloop.set({ bpm: 120, master: 1, fill: false });
@@ -181,13 +183,13 @@ liveSynth.noteOff(60);
 sloop.track(8).instrument("drums").hit(42, 72); // audition, not a step edit
 
 sloop.addEventListener("transport", () => console.log(sloop.positions));
-sloop.addEventListener("change", () => console.log(sloop.queued));
+sloop.addEventListener("change", () => console.log(sloop.get()));
 sloop.play();
 ```
 
 - Both `Score` and `Sloop` accept `bpm` (40–240). Only the live instrument accepts `master` (linear gain 0–2, unity 1, default +2 dB) and `fill` (boolean latch). Flush pending edits before audition or Play. Release a held key on its original slot, not the current selection.
 - `play()` starts at zero and does nothing if already playing. `stop()` releases sequenced notes naturally; held live keys, drum tails and effects can continue. `panic()` stops and immediately silences voices and effects, even while stopped. Neither erases the composition. Finish with `await sloop.dispose()`.
-- Listen for `change` for edits and queue changes, `transport` for `playing` and eight `positions` in slot order (−1 inactive). Reports describe playback; never schedule from them.
+- Listen for `change` for edits, `transport` for `playing` and eight `positions` in slot order (−1 inactive). Reports describe playback; never schedule from them.
 - `meters` reports voice count, stereo peaks and holds, limiter reduction, LUFS and true peak. `resetLoudness()` resets measurement, not playback. `cpu` reports optional render-budget usage. Read `sloop.meters` and `sloop.cpu` on their respective events; both start undefined.
 - Creation rejects on failure. Invalid edits throw synchronously. Listen for `error` for later audio failures.
 
@@ -197,19 +199,24 @@ sloop.play();
 const next = new Score();
 next.replace(score);
 next.track(3).set({ sends: { delay: 12 } });
-sloop.apply(next, { quantize: "bar" });
+sloop.apply(next);
 next.track(3).set({ sends: { delay: 64 } }); // queued copy still has 12
 ```
 
 `apply` copies a complete score, not a patch. In this example the live mute and tempo revert to the score's settings at the swap. Master, fill, held keys and meters are not score data. Applying never starts playback.
 
-- **Immediate:** `sloop.apply(score)` supersedes any pending replacement without restarting playback.
-- **Next bar:** `{ quantize: "bar" }` is the scratchpad default, not the API default. While playing, keep one snapshot for the next global 4/4 downbeat. Live edits remain immediate until the swap. Latest successful Run wins; failure leaves both scores alone. Wait for the audio-thread acknowledgement before showing the replacement as active.
+The player sends only differences, in one worklet message, without restarting playback. Loading a different preset cuts that slot's voices. Changing a pattern releases that track's sequenced notes. Reapplying an unchanged score does neither.
+
+### Proposed next-bar replacement
+
+**Not implemented:** passing a second argument to `apply` currently throws.
+
+- The scratchpad would request `sloop.apply(score, { quantize: "bar" })` by default. While playing, keep one snapshot for the next global 4/4 downbeat, observable via `queued`. An immediate replacement supersedes it. Live edits remain immediate until the swap. Latest successful Run wins; failure leaves both scores alone. Wait for the audio-thread acknowledgement before showing the replacement as active.
 - While stopped, apply immediately. A stopped scratchpad Run calls `play()` separately. Stop and Panic promote a waiting score without restarting. At a swap preserve independent track phases, unchanged motion and releases on unchanged sounds. See [ADR 006](decisions/006-pattern-buffering.md).
 
 ## Implementation checkpoints
 
-- **Detached model:** 90 BPM, 16 sixteenths, level 89 (0–127), pan 0 (−64…63), unmuted, sends 0–127. The live adapter must translate mixer units at the package boundary and apply the [native timing limits](decisions/009-sloop-3-migration.md#editing-a-score).
-- **Modulation:** the [browser firmware](decisions/012-modulation-as-parameter-values.md#firmware-implications) supports phase, all clock/rate combinations and per-note restart on the five Jacquard targets. The live adapter still needs to send these values to the worklet.
+- **Detached model:** 90 BPM, 16 sixteenths, level 89 (0–127), pan 0 (−64…63), unmuted, sends 0–127. The live adapter translates mixer units at the package boundary and applies the [native timing limits](decisions/009-sloop-3-migration.md#editing-a-score).
+- **Modulation:** the [browser firmware](decisions/012-modulation-as-parameter-values.md#firmware-implications) supports phase, all clock/rate combinations and per-note restart on the five Jacquard targets. The live adapter sends the assigned descriptions, not modulation samples.
 - **Score replacement:** next-bar replacement needs the [boundary work](decisions/009-sloop-3-migration.md#replacing-a-playing-score); never silently apply it early.
 - **App compatibility:** resolve locks, swing, ratchets, slide, accent and alternate-kit audition before migrating both apps. Use durations instead of ties. Defer sequenced arp and strum. Preserve saved code as text and report unsupported calls; don't silently rewrite or run it.

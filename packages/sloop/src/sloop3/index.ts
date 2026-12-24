@@ -1,5 +1,14 @@
 // Temporary migration entry point: the main package still runs SLOOP 2.
 export { Score, type ScoreSettings } from "./score.ts";
+export {
+  Sloop,
+  type LiveSettings,
+  type LiveTrack,
+  type LiveInstrument,
+  type LiveSynth,
+  type LiveDrums,
+} from "./live.ts";
+export type { CpuLoad, Meters } from "./audio.ts";
 export type { Track, TrackSettings } from "./track.ts";
 export type { Instrument, Synth, Drums } from "./instrument.ts";
 export type { ParameterValue, Lfo, Envelope } from "./parameter.ts";

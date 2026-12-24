@@ -12,7 +12,7 @@ Replace SLOOP 2 behind `@plaything/sloop`. Keep [one instrument](001-sloop-as-th
 
 ### Firmware boundary
 
-The [isolated POC revision](https://github.com/andy-stewart-design/sloop3-fm1/tree/c49c4b94cb1934c33ade4a68c4936be85817d72d) is the base of the [SLOOP 3 fork](https://github.com/andy-stewart-design/sloop3-fm1) at `vendor/sloop3-fm1`. The [side-by-side firmware build](../../README.md#sloop-3-firmware-migration-branch) follows [ADR 002](002-firmware-integration.md). The packaged browser host now implements [eight assignable tracks](011-eight-assignable-tracks.md) and a [native Jacquard engine](010-extensible-synthesis-engines.md). The [detached score](../../packages/sloop/README.md#detached-sloop-3-scores) is available through a temporary subpath. Live playback and bar-aligned replacement remain proposals.
+The [isolated POC revision](https://github.com/andy-stewart-design/sloop3-fm1/tree/c49c4b94cb1934c33ade4a68c4936be85817d72d) is the base of the [SLOOP 3 fork](https://github.com/andy-stewart-design/sloop3-fm1) at `vendor/sloop3-fm1`. The [side-by-side firmware build](../../README.md#sloop-3-firmware-migration-branch) follows [ADR 002](002-firmware-integration.md). The packaged browser host now implements [eight assignable tracks](011-eight-assignable-tracks.md) and a [native Jacquard engine](010-extensible-synthesis-engines.md). The temporary subpath provides a [detached score](../../packages/sloop/README.md#detached-sloop-3-scores) and [live playback](../../packages/sloop/README.md#live-sloop-3-playback) with immediate replacement. Bar-aligned replacement and app migration remain proposals.
 
 The fork owns the browser host, WASM build and worklet. Plaything owns catalog export, musical validation and asset sync. Pin the published browser-port commit and ship its matching WASM, worklet, catalog and required sample credits. Neither sibling checkout is a build dependency. Keep the SLOOP 2 pin and assets usable until the replacement passes both demos; don't ship a runtime engine selector.
 
@@ -36,7 +36,7 @@ const drums = score.track(8).instrument("drums");
 drums.kit("909");
 drums.step(0).hit([36, 42]);
 drums.step(0).hit(42, { velocity: 72, nudge: 0.1, condition: { chance: 60 } });
-// Later, with the live SLOOP 3 player: sloop.apply(score, { quantize: "bar" });
+// Pass this to the live SLOOP 3 player with sloop.apply(score).
 ```
 
 - [Stable slots](011-eight-assignable-tracks.md) own timing, pattern storage, mixer and sends. Typed instruments expose the appropriate step operations. Only live instruments can audition notes and hits.
@@ -47,7 +47,9 @@ drums.step(0).hit(42, { velocity: 72, nudge: 0.1, condition: { chance: 60 } });
 
 ### Replacing a playing score
 
-Keep [ADR 006](006-pattern-buffering.md)'s observable behaviour. `apply(score)` is immediate; the scratchpad requests `apply(score, { quantize: "bar" })` by default. Neither starts playback. Stage one complete, validated snapshot on the audio thread. Latest successful Run wins; failed evaluation changes nothing. Compare with the actual live state, including intervening edits. Restore omitted settings and clear omitted events and locks. Acknowledge swaps by version so stale edits cannot undo them. Immediate cancels a queued score. Stop and Panic apply the pending score without restarting playback.
+Today `apply(score)` copies a complete score and submits the differences as one ordered batch. The worklet applies it between renders. The native pattern loader releases that slot's sequenced notes on changed event data.
+
+For bar-aligned replacement, keep [ADR 006](006-pattern-buffering.md)'s observable behaviour. `apply(score)` is immediate; the scratchpad requests `apply(score, { quantize: "bar" })` by default. Neither starts playback. Stage one complete, validated snapshot on the audio thread. Latest successful Run wins; failed evaluation changes nothing. Compare with the actual live state, including intervening edits. Restore omitted settings and clear omitted events and locks. Acknowledge swaps by version so stale edits cannot undo them. Immediate cancels a queued score. Stop and Panic apply the pending score without restarting playback.
 
 Change **where** the swap happens. The [native queue](https://github.com/andy-stewart-design/sloop3-fm1/blob/c49c4b94cb1934c33ade4a68c4936be85817d72d/seq/seq.c) resets track origins. Polling after a render can miss the downbeat. Instead, in the browser host:
 

@@ -3,11 +3,16 @@ import { createSlot } from "./track.ts";
 import { fields } from "./validate.ts";
 
 export type ScoreSettings = { bpm: number };
+export const defaultBpm = 90;
+
+// Internal copy boundary shared with the live player, not a user-facing
+// serialization format.
+export const snapshot = Symbol("score snapshot");
 
 /** Editable SLOOP 3 composition. No transport, audio context or live input. */
 export class Score {
   readonly #slots = Array.from({ length: 8 }, (_, i) => createSlot(i + 1));
-  #bpm = 90;
+  #bpm = defaultBpm;
 
   track(number: number) {
     check(number, "Track", 1, this.#slots.length);
@@ -33,10 +38,17 @@ export class Score {
     }
   }
 
+  [snapshot]() {
+    return {
+      bpm: this.#bpm,
+      slots: this.#slots.map((slot) => slot.snapshot()),
+    };
+  }
+
   replace(source: Score) {
     if (source === this) return;
-    const slots = source.#slots.map((slot) => slot.snapshot());
-    this.#bpm = source.#bpm;
+    const { bpm, slots } = source[snapshot]();
+    this.#bpm = bpm;
     this.#slots.forEach((slot, i) => slot.replace(slots[i]!));
   }
 }

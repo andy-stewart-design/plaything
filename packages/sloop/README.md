@@ -1,8 +1,8 @@
 # @plaything/sloop
 
 The root import still supplies SLOOP 2 to both apps. During migration,
-[`@plaything/sloop/sloop3`](#detached-sloop-3-scores) exposes the new score
-model without starting audio.
+[`@plaything/sloop/sloop3`](#detached-sloop-3-scores) exposes the new
+score model and [live player](#live-sloop-3-playback) separately.
 
 Call `Sloop.create()` from a user gesture on HTTPS or localhost. Each instance
 owns one AudioContext and one firmware sequencer. No JavaScript timer is needed.
@@ -175,10 +175,10 @@ audio with the packaged worklet and WASM.
 
 ## Detached SLOOP 3 scores
 
-This temporary entry point exports `Score`, the `engines`, `kits`, `pads` and
-`divisions` catalogs, and the associated TypeScript types. It does not load
-WASM or create an AudioContext. There is no live SLOOP 3 `Sloop` yet. Don't
-pass these scores to the SLOOP 2 player.
+This temporary entry point exports `Score`, `Sloop`, the `engines`, `kits`,
+`pads` and `divisions` catalogs, and the associated TypeScript types.
+Creating a score doesn't fetch WASM or start audio. Don't pass these
+scores to the SLOOP 2 player.
 
 ```ts
 import { Score } from "@plaything/sloop/sloop3";
@@ -204,4 +204,36 @@ Use `track.instrument()` to inspect without assigning. Changing between
 `"synth"` and `"drums"` clears that slot's events and invalidates its old
 instrument and step handles. Use `score.replace(other)` to copy an entire
 score without sharing mutable state. See the [instrument API](../../docs/instrument-api.md)
-for event editing, parameter values and the remaining playback work.
+for event editing, parameter values and playback.
+
+## Live SLOOP 3 playback
+
+Use the same entry point for the player and the score above:
+
+```ts
+import { Sloop } from "@plaything/sloop/sloop3";
+
+// From a user gesture, on HTTPS or localhost:
+const sloop = await Sloop.create({ monitorCpu: true });
+sloop.apply(score);
+sloop.play();
+```
+
+- `apply(score)` copies all eight tracks and tempo immediately. It doesn't
+  start or restart transport. **Next-bar replacement is not implemented**;
+  passing a second argument throws. A changed pattern releases that track's
+  sequenced notes. Unchanged presets and patterns aren't reloaded.
+- Edit the live tracks just like the score. Only live synths have
+  `noteOn(midi, velocity)` and `noteOff(midi)`; only live kits have
+  `hit(midi, velocity)`. Velocity defaults to 100. Mute affects the sequence,
+  not live input. Release on the same handle that started the note.
+- `sloop.set({ bpm: 110, master: 1, fill: false })` adjusts tempo, linear
+  master gain (0–2, default +2 dB) and the fill latch. Master and fill
+  survive score replacement. Edits are batched before audition and Play.
+- Listen for `change`, `transport`, `meters`, optional `cpu` and `error`.
+  Read `playing`, `positions`, `meters` and `cpu` from the player. Levels
+  are in dB, loudness in LUFS and render load in percent. Use
+  `resetLoudness()` to start a new measurement.
+- `stop()` releases sequenced notes, leaving live keys and tails alone.
+  `panic()` stops and silences everything, even while stopped. Neither erases
+  the composition. Call `await sloop.dispose()` when finished.

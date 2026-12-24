@@ -49,7 +49,18 @@ function initial(kind: Instrument["kind"]) {
   return kind === "synth" ? synthSound("analog", "INIT") : drumSound("808");
 }
 
-export function createSlot(number: number) {
+// Attach audition methods before freezing a live handle. Detached handles
+// have neither these methods nor a reference to an audio connection.
+export function bindSlot<S extends Synth, D extends Drums>(
+  number: number,
+  binding: {
+    synth: (handle: Synth, access: () => void) => S;
+    drums: (handle: Drums, access: () => void) => D;
+    active?: () => void;
+    changed?: (reload?: boolean) => void;
+  },
+) {
+  const changed = binding.changed ?? (() => {});
   const first = initial(number === 8 ? "drums" : "synth");
   let sound: Sound = first.sound;
   let settings: TrackSettings = {
@@ -64,26 +75,33 @@ export function createSlot(number: number) {
 
   function bind(assigned: Sound) {
     function access() {
+      binding.active?.();
       if (assigned !== sound)
         throw new Error(
           `Track ${number} was reassigned; get its current instrument`,
         );
       return events;
     }
-    function setSends(sends: Sends) {
+    function loaded(sends: Sends) {
       settings.sends = sends;
+      changed(true);
     }
     return assigned.kind === "synth"
-      ? Object.freeze(synthHandle(assigned, access, setSends))
-      : Object.freeze(drumHandle(assigned, access, setSends));
+      ? Object.freeze(
+          binding.synth(synthHandle(assigned, access, loaded, changed), access),
+        )
+      : Object.freeze(
+          binding.drums(drumHandle(assigned, access, loaded, changed), access),
+        );
   }
 
   let current = bind(sound);
-  function instrument(): Instrument;
-  function instrument(kind: "synth"): Synth;
-  function instrument(kind: "drums"): Drums;
-  function instrument(kind: Instrument["kind"]): Instrument;
+  function instrument(): S | D;
+  function instrument(kind: "synth"): S;
+  function instrument(kind: "drums"): D;
+  function instrument(kind: Instrument["kind"]): S | D;
   function instrument(kind?: Instrument["kind"]) {
+    binding.active?.();
     if (!arguments.length || kind === current.kind) return current;
     if (kind !== "synth" && kind !== "drums") {
       throw new RangeError(`Unknown instrument: ${kind}`);
@@ -93,6 +111,7 @@ export function createSlot(number: number) {
     settings.sends = next.sends;
     events = [];
     current = bind(sound);
+    changed(true);
     return current;
   }
 
@@ -109,8 +128,10 @@ export function createSlot(number: number) {
   function set(patch: Edits): void;
   function set(...args: Setting): void;
   function set(...args: [Edits] | Setting) {
+    binding.active?.();
     const patch = args.length === 1 ? args[0] : { [args[0]]: args[1] };
     settings = configure(settings, patch);
+    changed();
   }
 
   const track = Object.freeze({
@@ -121,7 +142,10 @@ export function createSlot(number: number) {
       return structuredClone(events);
     },
     clear() {
+      binding.active?.();
+      if (!events.length) return;
       events = [];
+      changed();
     },
   });
 
@@ -148,4 +172,12 @@ export function createSlot(number: number) {
   return { track, snapshot, replace };
 }
 
+export function createSlot(number: number) {
+  return bindSlot(number, {
+    synth: (handle) => handle,
+    drums: (handle) => handle,
+  });
+}
+
 export type Track = ReturnType<typeof createSlot>["track"];
+export type SlotState = ReturnType<ReturnType<typeof createSlot>["snapshot"]>;

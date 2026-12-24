@@ -78,6 +78,7 @@ const labels: Record<string, string> = {
 };
 
 type FactoryPreset = {
+  id: number;
   name: string;
   values: readonly number[];
   sends: readonly number[];
@@ -165,7 +166,13 @@ function sends([chorus, delay, reverb]: readonly number[]): Sends {
   return { chorus, delay, reverb };
 }
 
-export function synthSound(engineName: string, presetName?: string) {
+// Internal IDs are not part of the public parameter descriptors.
+export function synthControlIds(engineName: string) {
+  const { parameters, controls } = resolve(catalog, engineName, "engine");
+  return parameters.map(({ key }, i) => [key, controls[i]?.id] as const);
+}
+
+function synthFactory(engineName: string, presetName?: string) {
   const engine = resolve(catalog, engineName, "engine");
   const presets: readonly FactoryPreset[] = engine.presets;
   const preset =
@@ -173,6 +180,15 @@ export function synthSound(engineName: string, presetName?: string) {
       ? presets[0]
       : resolve(presets, presetName, "preset");
   if (!preset) throw new Error(`No factory presets for ${engine.name}`);
+  return { engine, preset };
+}
+
+export function synthPresetId(engineName: string, presetName: string) {
+  return synthFactory(engineName, presetName).preset.id;
+}
+
+export function synthSound(engineName: string, presetName?: string) {
+  const { engine, preset } = synthFactory(engineName, presetName);
   const values: Record<string, ParameterValue> = {};
   for (const [i, control] of engine.parameters.entries()) {
     const id = engine.controls[i]?.id;
@@ -192,6 +208,10 @@ export function synthSound(engineName: string, presetName?: string) {
     },
     sends: sends(preset.sends),
   };
+}
+
+export function kitPresetId(kitName: string) {
+  return resolve(factory.kits, kitName, "kit").id;
 }
 
 export function drumSound(kitName: string) {

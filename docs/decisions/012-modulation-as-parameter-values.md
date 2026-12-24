@@ -27,7 +27,7 @@ synth.set("cutoff", 80); // replaces only this synth's cutoff motion
 
 ## Firmware implications
 
-The [detached score](../../packages/sloop/README.md#detached-sloop-3-scores) validates and copies descriptions. The [browser host](../../vendor/sloop3-fm1/browser/README.md#lfos) implements all six clock/rate combinations on Jacquard Scan, Bend, Ripple, Cut and Res. The live TypeScript connection is still pending.
+The [detached score](../../packages/sloop/README.md#detached-sloop-3-scores) validates and copies descriptions. The [browser host](../../vendor/sloop3-fm1/browser/README.md#lfos) implements all six clock/rate combinations on Jacquard Scan, Bend, Ripple, Cut and Res. The [live adapter](../../packages/sloop/src/sloop3/commands.ts) compares descriptions by value and sends changes to the worklet.
 
 The host tracks elapsed frames and bars. Bar rates follow native sequencer time while playing and the current tempo while stopped. Play resets only the transport clock. Each triggered voice captures its own start time, which survives note-off and the voice-stealing fade. Pitch-only legato doesn't retrigger. Rewriting a route doesn't move any clock.
 

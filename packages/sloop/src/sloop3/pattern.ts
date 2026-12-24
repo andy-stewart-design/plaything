@@ -80,6 +80,7 @@ function step<K extends Kind>(
   index: number,
   kind: K,
   access: () => TrackEvent[],
+  changed: () => void,
 ) {
   check(index, "step", 0, 127);
 
@@ -119,14 +120,19 @@ function step<K extends Kind>(
     const pos = events.findIndex(
       (event) => matches(event) && event.midi === midi,
     );
-    if (pos !== -1) events.splice(pos, 1);
+    if (pos !== -1) {
+      events.splice(pos, 1);
+      changed();
+    }
   }
 
   function clear() {
     const events = access();
+    const count = events.length;
     for (let i = events.length - 1; i >= 0; i--) {
       if (events[i]?.step === index) events.splice(i, 1);
     }
+    if (events.length !== count) changed();
   }
 
   function write(midi: Pitches, options: NoteOptions = {}) {
@@ -183,6 +189,7 @@ function step<K extends Kind>(
       else events[pos] = event;
     }
     events.sort((a, b) => a.step - b.step || a.midi - b.midi);
+    if (edits.length) changed();
   }
 
   return { read, remove, clear, write };
@@ -191,12 +198,17 @@ function step<K extends Kind>(
 export function synthStep(
   index: number,
   access: () => TrackEvent[],
+  changed: () => void,
 ): SynthStep {
-  const { write, ...operations } = step(index, "note", access);
+  const { write, ...operations } = step(index, "note", access, changed);
   return { ...operations, note: write };
 }
 
-export function drumStep(index: number, access: () => TrackEvent[]): DrumStep {
-  const { write, ...operations } = step(index, "hit", access);
+export function drumStep(
+  index: number,
+  access: () => TrackEvent[],
+  changed: () => void,
+): DrumStep {
+  const { write, ...operations } = step(index, "hit", access, changed);
   return { ...operations, hit: write };
 }

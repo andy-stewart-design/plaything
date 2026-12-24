@@ -17,6 +17,7 @@ export function synthHandle(
   sound: SynthSound,
   access: Access,
   setSends: SetSends,
+  changed: () => void,
 ) {
   function control(name: string) {
     const key = typeof name === "string" ? name.trim().toLowerCase() : "";
@@ -54,6 +55,7 @@ export function synthHandle(
       changes[parameter.key] = next;
     }
     Object.assign(sound.values, structuredClone(changes));
+    if (Object.keys(changes).length) changed();
   }
 
   function engine(name: string, preset?: string) {
@@ -87,7 +89,7 @@ export function synthHandle(
     set,
     step(index: number) {
       access();
-      return synthStep(index, access);
+      return synthStep(index, access, changed);
     },
   };
 }
@@ -96,6 +98,7 @@ export function drumHandle(
   sound: DrumSound,
   access: Access,
   setSends: SetSends,
+  changed: () => void,
 ) {
   return {
     kind: "drums" as const,
@@ -111,7 +114,7 @@ export function drumHandle(
     },
     step(index: number) {
       access();
-      return drumStep(index, access);
+      return drumStep(index, access, changed);
     },
   };
 }
