@@ -8,21 +8,28 @@ A musician should be able to change a static cutoff into a sweep without finding
 
 ## Proposal
 
-Let an eligible parameter accept **a number or a description of a signal** through the same setter. This example works in the [standalone Jacquard experiment](../research/modulation.md), not in today's `@plaything/sloop`:
+Give each parameter **one assigned value**: a number or a plain description of a signal. The [imperative interface](../instrument-api.md#2-sounds-and-parameter-values) reads and writes the same representation. No separate modulation getter, hidden base value to restore, or helper constructors.
 
 ```ts
-const movement = sine().slow(4);
-pad.scan(movement.range(20, 100));
-pad.cutoff(movement.range(110, 40));
-pad.cutoff(80); // replace the cutoff motion; scan keeps moving
+synth.set({
+  scan: { type: "lfo", wave: "sine", range: [20, 100], bars: 4 },
+  cutoff: { type: "lfo", wave: "sine", range: [110, 40], bars: 4 },
+});
+other.set("cutoff", synth.get("cutoff")); // copy the description, not a sample
+synth.set("cutoff", 80); // replaces only this synth's cutoff motion
 ```
 
-- The [instrument API](003-typescript-api-boundary.md) validates the target, bounds and timing, then stores detached data. Expose the base value and signal description separately. A number removes motion, even if it equals the previous base.
-- A future [Fluid evaluator](005-fluid-and-intermediate-representation.md) could lower expressions to these descriptions. Don't send executable closures or language syntax to the worklet.
-- Evaluate signals on the audio thread. Distinguish musical time, elapsed audio time and the age of a note. Reusing a tempo-synced description should align phase; reusing a note envelope should not couple separate notes.
-- Include signal descriptions in a [score replacement](006-pattern-buffering.md), not live phase counters or voice state. Preserve unchanged motion and held notes where possible. Omitted overrides should restore preset behavior.
+- `get()` returns the current parameter map, so another compatible synth can take it in one `set` call. Validate every target, value and timing field before committing. Copy nested data; never retain a caller-owned range array. Each signal is a complete value, not a bag of fields to merge into an old signal.
+- A range maps normalized 0 and 1 to two endpoints. Reversing them inverts the output; no separate flag. For an envelope they mean rest and attack destination, with sustain a fraction between them. Note-off releases from the current value.
+- Keep **rate**, **time origin** and **phase** independent. Specify either bars per cycle or Hz. Transport restarts on Play, free runs continuously and note mode starts independently per trigger. Phase rotates the waveform by a fraction of a cycle. Equal rates and phase offsets on a shared clock align controls without shared mutable state. Evaluate on the audio thread.
+- [Scores](006-pattern-buffering.md) contain the assigned values, never phase counters or voice ages. Reapplying an equal description should not restart motion. An explicit number must suppress any preset route, including when it matches the preset's static knob setting. Loading the preset again restores its motion.
+- The [Jacquard experiment](../research/modulation.md) used fluent builders and exposed a static base separately. Those were prototype choices. A future [Fluid evaluator](005-fluid-and-intermediate-representation.md) can translate its own syntax into the same plain values.
 
-The [SLOOP 3 browser host](../../vendor/sloop3-fm1/browser/README.md) already accepts encoded LFO and envelope routes on five Jacquard controls. That establishes a firmware capability, not the public signal API or its behavior across score swaps.
+## Firmware implications
+
+The [browser host](../../vendor/sloop3-fm1/browser/README.md) accepts one route per Jacquard Scan, Bend, Ripple, Cut and Res control. It ties bar rates to transport and Hz rates to elapsed audio time. Phase offsets, per-note LFOs and independent rate/mode combinations need firmware changes. Test staggered notes, tempo changes, Play restarts and voice stealing. Do not silently substitute a different clock.
+
+The current native saw falls. Expose a rising saw by default and translate the existing falling-saw recipes with reversed endpoints so their sound survives a catalog round trip. Verify the wrap point as well as the slope.
 
 ## Alternatives and consequences
 
@@ -30,4 +37,4 @@ Numbered LFO slots expose a particular hardware allocation. Main-thread timers m
 
 ## Open questions and when to revisit
 
-How should manual edits, locks and automation interact with a signal? Should changing a rate preserve the current phase? What needs explicit source identity rather than a common clock? Revisit one source per target if combining envelopes and LFOs on the same parameter becomes a common musical requirement.
+How should temporary locks and automation interact with an assigned signal? Should changing a rate preserve the current phase? What needs explicit source identity rather than a common clock? Revisit one source per target if combining envelopes and LFOs on the same parameter becomes a common musical requirement.

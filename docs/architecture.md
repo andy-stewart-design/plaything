@@ -43,9 +43,11 @@ The return path is for observation. A playhead update tells the UI which steps t
 
 ## Proposed SLOOP 3 migration
 
+The [reviewed instrument API design](instrument-api.md) separates stable track slots from typed synth and drum handles. Callers edit settings with `get` and `set`, describe [modulation as plain values](decisions/012-modulation-as-parameter-values.md) and edit individual pitches or pads in fractional steps. This is the migration target, not the [current package reference](../packages/sloop/README.md).
+
 [ADR 009](decisions/009-sloop-3-migration.md) proposes replacing the current SLOOP 2 backend, not adding a second instrument. The grid would edit individually timed notes and drum hits. The native sequencer would still own playback, but the browser host would split its clock advance at the bar boundary so a queued score can take over without restarting independent loops.
 
-The [SLOOP 3 build and sync workflow](../README.md#sloop-3-firmware-migration-branch) now produces a separate set of browser assets. Neither demo nor the public API selects them yet. The packaged browser host now supports [eight assignable tracks](decisions/011-eight-assignable-tracks.md), [Jacquard](research/jacquard-experiment.md) with per-voice filters and modulation, and chorus, delay and reverb sends. It still applies pattern edits immediately; phase-preserving score replacement remains experimental.
+The [SLOOP 3 build and sync workflow](../README.md#sloop-3-firmware-migration-branch) now produces a separate set of browser assets. Neither demo nor the public API selects them yet. The packaged browser host now supports [eight assignable tracks](decisions/011-eight-assignable-tracks.md), [Jacquard](research/jacquard-experiment.md) with per-voice filters and modulation, and chorus, delay and reverb sends. Replacing a changed pattern currently releases that track's sequenced notes immediately. Preserving phase and held notes across a score swap remains experimental.
 
 ## Proposed composition path
 

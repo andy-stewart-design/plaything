@@ -12,10 +12,12 @@ For the [SLOOP 3 migration](009-sloop-3-migration.md), address **eight stable sl
 
 The [browser host](../../vendor/sloop3-fm1/browser/README.md) implements this layout; hardware retains its original five sequencer tracks. The following are implications for the proposed API, editor and score migration, not features of the current SLOOP 2 apps:
 
-- Select a synth with `track.engine(name)` or drums with `track.kit(name)`. Inspect the current kind before auditioning. Reject incompatible commands rather than interpreting a MIDI pitch as a lane.
+- `track.instrument()` inspects the current `Synth | Drums` without changing it. `track.instrument("synth")` and `track.instrument("drums")` select the kind and return the corresponding typed handle. Requesting the current kind is idempotent: no preset reload, event removal or reset of sound edits.
+- The track owns the pattern; the instrument determines how to edit it. A synth exposes `engine(name, preset?)`, `preset(name)`, parameters and `step(i).note(...)`. Drums expose `kit(name)` and `step(i).hit(...)`. Invalidate old instrument and step handles on reassignment. TypeScript distinguishes the two interfaces but cannot detect a change made through another handle.
 - Each slot retains its handle, mixer level, pan, mute, length, division and clock phase across role changes. Report playheads in slot order. All slots share one voice budget.
-- On a live switch between kinds, clear that slot's sounding voices, events (including hidden steps) and incompatible locks. The editor should confirm a destructive change. Changing sounds within a kind preserves compatible events.
-- For a [complete score replacement](006-pattern-buffering.md), validate the incoming role and events together. Install the new pattern **after** changing roles. Do not clear or restart unaffected tracks.
+- On a live switch between kinds, clear that slot's sounding voices, events (including hidden steps) and incompatible locks. Load the new kind's default sound and sends. The editor should confirm a destructive change. Changing sounds within a kind preserves compatible events.
+- **Sends live on the track; presets write them.** Loading a sound writes its parameter values and all three factory sends. A later `track.set({ sends: { delay: 40 } })` changes only delay. A later preset load restores all its sends. Preserve call order even when batching, without persistent override flags. See the [two orders compared](../instrument-api.md#preset-and-send-order).
+- For a [complete score replacement](006-pattern-buffering.md), validate the incoming role and events together. Load changed sounds **before** installing the incoming pattern and final settings, including sends. Do not clear or restart unaffected tracks.
 
 ## Alternatives and consequences
 
@@ -23,4 +25,4 @@ Four synths plus drums matched the original SLOOP 3 host. Seven plus a fixed kit
 
 ## Open questions and when to revisit
 
-The prototype aliases `.drums` to slot 8, even when it becomes a synth. Should Plaything keep that fixed alias with a clear wrong-kind error or require an explicit slot? Never silently retarget saved code to another kit. Verify editor selection, held-key ownership, kit audition and boundary swaps with zero, one and multiple kits. Revisit the layout if dense arrangements or staged scores exceed the audio budget.
+The [new interface](../instrument-api.md) uses explicit slots. Whether to retain the old `.drums` alias for saved scripts is a migration question. Never silently retarget it to another kit or convert a synth just to inspect it. Verify editor selection, held-key ownership, kit audition and boundary swaps with zero, one and multiple kits. Revisit the layout if dense arrangements or staged scores exceed the audio budget.

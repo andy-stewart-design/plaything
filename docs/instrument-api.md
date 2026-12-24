@@ -1,0 +1,212 @@
+# The imperative instrument API
+
+**Reviewed design for the SLOOP 3 migration. Not implemented yet.** The [current package](../packages/sloop/README.md) and both apps still use SLOOP 2. The [browser host](../vendor/sloop3-fm1/browser/README.md) already supplies much of the DSP, but not this TypeScript interface.
+
+`@plaything/sloop` lets callers **edit, inspect and play** an instrument. A slider can change one control. A scratchpad can prepare a complete score. Both use the same editing operations. How to generate music or express it in Fluid is a [separate concern](decisions/003-typescript-api-boundary.md).
+
+| Intent                | Convention                                                                        |
+| --------------------- | --------------------------------------------------------------------------------- |
+| Edit configuration    | `set(key, value)` or `set({ ... })`. Only supplied fields change.                 |
+| Inspect configuration | `get(key)` or `get()` for all settings on that object, not the whole object tree. |
+| Perform an action     | Explicit verbs such as `play()`, `clear()` and `apply(score, options)`.           |
+| Observe runtime state | Read-only properties such as `playing`, `positions` and `meters`.                 |
+
+Reads reflect edits immediately. Values are plain data, copied on the way in and out. Validate a whole call before changing anything: one invalid field rejects a grouped write. Separate calls run in order, not as one transaction. The examples below share bindings.
+
+## 1. Scores, tracks and instruments
+
+```ts
+import { Score, Sloop } from "@plaything/sloop";
+
+const score = new Score();
+score.set("bpm", 108);
+
+const track = score.track(3);
+track.set({ length: 16, division: "1/16", level: 80 });
+
+const synth = track.instrument("synth");
+synth.engine("jacquard", "Vowel Pad");
+
+const drums = score.track(8).instrument("drums");
+drums.kit("909");
+```
+
+- A **Score** has no audio or transport. It starts with default sounds, empty patterns and a mixer, not the previous performance. The scratchpad evaluates against a fresh score bound to `sloop`. Loading saved text never evaluates it.
+- A **Sloop** has the same editing interface plus audio, live input, transport and monitoring. Its live instrument handles add audition commands. A score's handles don't have those methods.
+- A **track** is a stable slot, numbered 1–8. It owns the clock, pattern, mixer and sends. Seven slots start as synths; slot 8 starts as drums. Any slot can change kind. `score.replace(other)` copies another score without replacing the track handles.
+- An **instrument** exposes the sound controls and event operations appropriate to its kind. Synth steps have `note`, not `hit`; drum steps have `hit`, not `note`. TypeScript can catch those mistakes before playback.
+
+### Inspect without assigning
+
+```ts
+const current = track.instrument(); // Synth | Drums
+if (current.kind === "synth") {
+  current.set("cutoff", 80);
+}
+
+const sameSynth = track.instrument("synth");
+sameSynth.get("cutoff"); // 80, not the factory value
+```
+
+`instrument()` never changes the slot. `instrument("synth")` returns a `Synth`; `instrument("drums")` returns `Drums`. Asking for the **current kind** returns the existing instrument unchanged. Use the no-argument form when a caller must not reassign a track.
+
+**Switching kind is destructive.** Clear only that slot's old voices, events (including hidden steps) and incompatible locks. Load the new kind's default sound and sends. Keep the slot's length, division, level, pan, mute and running phase. The editor asks before clearing work. Reject stale instrument and step handles after reassignment, including reassignment by a score swap. Never reinterpret a pitch as a pad. See [ADR 011](decisions/011-eight-assignable-tracks.md).
+
+## 2. Sounds and parameter values
+
+`synth.engine(name)` loads the engine's default preset. Pass a second name to select a specific preset in the same operation. `synth.preset(name)` loads another preset on the current engine; `drums.kit(name)` loads a kit. Validate both names before switching. Sound changes within a kind preserve events but cut the old voices on that slot. **Loading a sound also writes its [track sends](#preset-and-send-order).**
+
+Use the `engines`, `kits` and `pads` catalogs for discovery. Names are case-insensitive. Refresh the control list on sound changes: `synth.parameters` describes keys, labels, bounds, choices and modulation support. A choice has a numeric value and a display label. For example, on Jacquard, `synth.set("filter", 2)` selects LP24 and `synth.get("filter")` returns `2`.
+
+```ts
+synth.set({
+  cutoff: 80,
+  resonance: 30,
+  scan: { type: "lfo", wave: "sine", range: [20, 100], bars: 4 },
+  bend: {
+    type: "envelope",
+    range: [0, 55],
+    attack: 0.2,
+    decay: 1,
+    sustain: 0.4,
+    release: 0.5,
+  },
+});
+
+const other = score.track(4).instrument("synth");
+other.engine("jacquard");
+other.set("scan", synth.get("scan")); // copies the LFO, not a sample of it
+other.set(synth.get()); // copies all parameters, not the mixer or events
+
+synth.set("scan", 40);
+synth.get("scan"); // 40; the other synth still has its LFO
+```
+
+**One parameter, one value:** a number, an LFO description or an envelope description. `get` returns what is assigned, never a hidden base or an instantaneous reading. Assigning a number replaces motion; assigning motion replaces the number. Each description is a complete value, not a partial edit of the previous one. No constructors, modulation slots or separate clear operation. See [ADR 012](decisions/012-modulation-as-parameter-values.md).
+
+### LFOs
+
+```ts
+synth.set("cutoff", {
+  type: "lfo",
+  wave: "saw",
+  range: [100, 20],
+  bars: 2,
+  mode: "note",
+  phase: 0.25,
+});
+```
+
+- **Range** maps normalized 0 and 1 to the two absolute endpoints. At phase zero, a range of `[20, 100]` gives a sine starting at 60 and rising, a triangle or saw at 20 and rising, and a square at 100. Reverse the endpoints to invert the waveform.
+- **Phase** is a fraction of a cycle, default 0; 1 wraps to 0. The example starts at 80 and falls. Phase changes where the cycle starts, not how fast it runs.
+- **Rate** is exactly one of `bars` per cycle (4/4, follows tempo) or `hz` (cycles per second), 0.01–32. **Mode** independently chooses the time origin:
+
+| Mode          | Time origin                                                                        |
+| ------------- | ---------------------------------------------------------------------------------- |
+| `"transport"` | Shared musical start. Play from stopped resets phase. Default for `bars`.          |
+| `"free"`      | Continuous rendered time, unaffected by transport restart. Default for `hz`.       |
+| `"note"`      | Each triggered note starts at the specified phase without restarting other voices. |
+
+Controls with the same clock and rate maintain their relative phase. Equal offsets align them; a difference of 0.5 puts them half a cycle apart. Writing an equal description again doesn't restart the signal. A two-bar note LFO follows tempo changes but starts independently for each note.
+
+### Envelopes
+
+`range` means **[rest, attack destination]**. Attack, decay and release are seconds (0–10); sustain is a fraction of the range (0–1). With `[100, 20]` and sustain 0.5, cutoff moves from 100 to 20, settles at 60, then returns to 100. Early note-off releases from the current value. Optional `loop: true` repeats attack, decay and release without holding sustain.
+
+Initially only Jacquard's Scan, Bend, Ripple, Cutoff and Resonance accept signals, one per control, with integer endpoints 0–127. Reject unsupported targets or invalid ranges atomically; don't silently ignore motion.
+
+## 3. Events and local time
+
+```ts
+const step = synth.step(0);
+step.note([60, 64, 67], { duration: 4 });
+step.note(60, { velocity: 120 });
+step.note(67, { nudge: 0.15 });
+
+step.read(); // three notes, each still four steps long
+step.read(60); // one event: velocity 120, duration 4
+
+const hits = drums.step(0);
+hits.hit([36, 42]);
+hits.hit(42, { velocity: 72, condition: { chance: 60 } });
+hits.hit(42, { condition: "always" }); // keeps velocity 72
+hits.remove(42); // leaves 36
+```
+
+**Notes and hits are additive.** The key is the step and MIDI pitch within the track. A new pitch gets defaults; a repeated pitch changes only the supplied fields. Nudge never changes identity. Arrays apply the same edit to each pitch independently. Reject duplicate pitches, invalid entries or overflow before mutating any of them.
+
+- `step.read()` returns a detached list (empty for a rest). `step.read(midi)` returns one event or `undefined`. `step.remove(midi)` removes just that event. `step.clear()` clears the position, including any locks. Clear before writing if the intention is to replace the entire chord.
+- `track.events` includes step indices and hidden events, ordered by step then pitch. `track.clear()` clears the whole pattern, not its sound or settings. Steps are 0–127. Shortening a loop hides later steps; they still count toward the **128 events per track**. Capacity is not polyphony.
+- Synth notes use MIDI 0–127 and have a duration. Hits use supported GM pitches from `pads`, not internal lane numbers. Both have velocity 1–127 (default 100), nudge (default 0) and one condition.
+
+### Duration and nudge are measured in steps
+
+`division` determines how long a step lasts. `length` (1–128) determines when the track repeats. At 120 BPM, `duration: 1.5` lasts 750 ms at `"1/4"` and 375 ms at `"1/8"`. Changing just the loop length doesn't change either duration. The default is one step.
+
+`nudge: 0.1` means a tenth of a step late; negative is early. An early step-zero event wraps to the end of the loop. Fractional values are requests, not promises of arbitrary precision. The adapter converts to the native grid; callers need no tick constants.
+
+Conditions are plain values: `"always"` (default), `"fill"`, `"notFill"`, `{ chance: 60 }` (10–90% by tens), or `{ pass: 2, of: 3 }` (one-based, 2–4 passes). SLOOP tests each event on each encounter. Conditions replace one another; setting `"always"` removes a restriction.
+
+## 4. Mixer, playback and score replacement
+
+### Preset and send order
+
+```ts
+track.set({ sends: { reverb: 80, delay: 40 } });
+synth.engine("jacquard", "Vowel Pad");
+track.get("sends"); // { chorus: 0, delay: 0, reverb: 40 }
+
+track.set({ sends: { reverb: 80, delay: 40 } });
+track.set("level", 90);
+track.get().sends; // { chorus: 0, delay: 40, reverb: 80 }
+```
+
+**Last write wins.** A filter or drive shapes the synth voice. A track send feeds a shared effect. A preset writes both its instrument values and all three sends, not level, pan, mute, timing or the shared algorithms. Explicitly loading even the same preset restores its defaults. A later send edit merges only the named fields. There is one set of sends and no persistent override flag. Kits start dry; the adapter must explicitly set their sends because the native kit loader retains them.
+
+### Live input and transport
+
+```ts
+// From a user gesture:
+const sloop = await Sloop.create({ monitorCpu: true });
+sloop.apply(score);
+sloop.set({ bpm: 120, master: 1, fill: false });
+
+const liveTrack = sloop.track(3);
+liveTrack.set("mute", true);
+const liveSynth = liveTrack.instrument("synth");
+liveSynth.noteOn(60, 96); // sequence mute doesn't mute the keyboard
+liveSynth.noteOff(60);
+sloop.track(8).instrument("drums").hit(42, 72); // audition, not a step edit
+
+sloop.addEventListener("transport", () => console.log(sloop.positions));
+sloop.addEventListener("change", () => console.log(sloop.queued));
+sloop.play();
+```
+
+- Both `Score` and `Sloop` accept `bpm` (40–240). Only the live instrument accepts `master` (linear gain 0–2, unity 1, default +2 dB) and `fill` (boolean latch). Flush pending edits before audition or Play. Release a held key on its original slot, not the current selection.
+- `play()` starts at zero and does nothing if already playing. `stop()` releases sequenced notes naturally; held live keys, drum tails and effects can continue. `panic()` stops and immediately silences voices and effects, even while stopped. Neither erases the composition. Finish with `await sloop.dispose()`.
+- Listen for `change` for edits and queue changes, `transport` for `playing` and eight `positions` in slot order (−1 inactive). Reports describe playback; never schedule from them.
+- `meters` reports voice count, stereo peaks and holds, limiter reduction, LUFS and true peak. `resetLoudness()` resets measurement, not playback. `cpu` reports optional render-budget usage. Read `sloop.meters` and `sloop.cpu` on their respective events; both start undefined.
+- Creation rejects on failure. Invalid edits throw synchronously. Listen for `error` for later audio failures.
+
+### Applying a complete score
+
+```ts
+const next = new Score();
+next.replace(score);
+next.track(3).set({ sends: { delay: 12 } });
+sloop.apply(next, { quantize: "bar" });
+next.track(3).set({ sends: { delay: 64 } }); // queued copy still has 12
+```
+
+`apply` copies a complete score, not a patch. In this example the live mute and tempo revert to the score's settings at the swap. Master, fill, held keys and meters are not score data. Applying never starts playback.
+
+- **Immediate:** `sloop.apply(score)` supersedes any pending replacement without restarting playback.
+- **Next bar:** `{ quantize: "bar" }` is the scratchpad default, not the API default. While playing, keep one snapshot for the next global 4/4 downbeat. Live edits remain immediate until the swap. Latest successful Run wins; failure leaves both scores alone. Wait for the audio-thread acknowledgement before showing the replacement as active.
+- While stopped, apply immediately. A stopped scratchpad Run calls `play()` separately. Stop and Panic promote a waiting score without restarting. At a swap preserve independent track phases, unchanged motion and releases on unchanged sounds. See [ADR 006](decisions/006-pattern-buffering.md).
+
+## Implementation checkpoints
+
+- **Proposed defaults and limits:** 90 BPM, 16 sixteenths, level 89 (0–127), pan 0 (−64…63), unmuted, sends 0–127. Translate mixer units at the package boundary. Confirm fractional timing rounding and readback against the [native limits](decisions/009-sloop-3-migration.md#editing-a-score).
+- **Firmware gaps:** explicit phase, independent clock selection and per-note LFO restart need [DSP work](decisions/012-modulation-as-parameter-values.md). Preserve the existing falling-saw presets. Next-bar replacement needs the [boundary work](decisions/009-sloop-3-migration.md#replacing-a-playing-score); never silently apply it early.
+- **App compatibility:** resolve locks, swing, ratchets, slide, accent and alternate-kit audition before migrating both apps. Use durations instead of ties. Defer sequenced arp and strum. Preserve saved code as text and report unsupported calls; don't silently rewrite or run it.

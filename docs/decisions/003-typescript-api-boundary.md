@@ -4,7 +4,7 @@
 
 ## Decision
 
-[`@plaything/sloop`](../../packages/sloop/README.md) owns the browser audio lifecycle, instrument and pattern state, validation, and communication with the worklet. Callers tell it what to change and can read back the result.
+[`@plaything/sloop`](../../packages/sloop/README.md) owns the browser audio lifecycle, instrument and pattern state, validation, and communication with the worklet. Callers tell it what to change and can read back the result. For example, in the current SLOOP 2 package:
 
 ```ts
 const bass = sloop.track(1);
@@ -16,6 +16,12 @@ sloop.play();
 ```
 
 The API knows about SLOOP. It does not know about editor selection, visual components, Fluid expressions or how a composition was generated.
+
+The [SLOOP 3 interface design](../instrument-api.md) applies the same boundary with a smaller vocabulary:
+
+- Use symmetric `get(key)` / `set(key, value)` and `get()` / `set(partial)` for configuration. Grouped edits validate atomically. Keep actions explicit and report runtime state with read-only properties.
+- Use plain data for parameter values and event conditions. A caller can inspect, copy and reassign them without reconstructing a builder or running a callback. Musical shortcuts and transformations belong in the authoring layer.
+- A detached `Score` and a live `Sloop` share editing operations. Only the live interface exposes audio lifecycle, transport, audition and monitoring.
 
 ## Why
 
