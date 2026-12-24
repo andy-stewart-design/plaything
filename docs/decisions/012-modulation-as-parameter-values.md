@@ -27,9 +27,11 @@ synth.set("cutoff", 80); // replaces only this synth's cutoff motion
 
 ## Firmware implications
 
-The [detached score](../../packages/sloop/README.md#detached-sloop-3-scores) validates and copies these descriptions now. That does not imply they all render yet. The [browser host](../../vendor/sloop3-fm1/browser/README.md) accepts one route per Jacquard Scan, Bend, Ripple, Cut and Res control. It ties bar rates to transport and Hz rates to elapsed audio time. Phase offsets, per-note LFOs and independent rate/mode combinations need firmware changes. Test staggered notes, tempo changes, Play restarts and voice stealing. Do not silently substitute a different clock.
+The [detached score](../../packages/sloop/README.md#detached-sloop-3-scores) validates and copies descriptions. The [browser host](../../vendor/sloop3-fm1/browser/README.md#lfos) implements all six clock/rate combinations on Jacquard Scan, Bend, Ripple, Cut and Res. The live TypeScript connection is still pending.
 
-The current native saw falls. The TypeScript catalog describes existing falling-saw recipes as rising saws with reversed endpoints. When connecting the player, verify the wrap point as well as the slope.
+The host tracks elapsed frames and bars. Bar rates follow native sequencer time while playing and the current tempo while stopped. Play resets only the transport clock. Each triggered voice captures its own start time, which survives note-off and the voice-stealing fade. Pitch-only legato doesn't retrigger. Rewriting a route doesn't move any clock.
+
+The `lfo` command uses a rising saw. Legacy `modulate` and factory recipes retain the falling saw. The TypeScript catalog already reverses the endpoints when reading those recipes; send the resulting range to `lfo` as-is. The worklet tests compare GROWL across multiple wraps.
 
 ## Alternatives and consequences
 

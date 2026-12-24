@@ -107,7 +107,7 @@ synth.set("cutoff", {
 | `"free"`      | Continuous rendered time, unaffected by transport restart. Default for `hz`.       |
 | `"note"`      | Each triggered note starts at the specified phase without restarting other voices. |
 
-Controls with the same clock and rate maintain their relative phase. Equal offsets align them; a difference of 0.5 puts them half a cycle apart. Writing an equal description again doesn't restart the signal. A two-bar note LFO follows tempo changes but starts independently for each note.
+Controls with the same clock and rate maintain their relative phase. Equal offsets align them; a difference of 0.5 puts them half a cycle apart. Writing an equal description again doesn't restart the signal. A two-bar note LFO follows tempo changes but starts independently for each trigger. Pitch-only legato doesn't retrigger it. While stopped, clocks continue for live keys and releases; the next Play resets only the transport clock.
 
 ### Envelopes
 
@@ -210,5 +210,6 @@ next.track(3).set({ sends: { delay: 64 } }); // queued copy still has 12
 ## Implementation checkpoints
 
 - **Detached model:** 90 BPM, 16 sixteenths, level 89 (0–127), pan 0 (−64…63), unmuted, sends 0–127. The live adapter must translate mixer units at the package boundary and apply the [native timing limits](decisions/009-sloop-3-migration.md#editing-a-score).
-- **Firmware gaps:** explicit phase, independent clock selection and per-note LFO restart need [DSP work](decisions/012-modulation-as-parameter-values.md). Preserve the existing falling-saw presets. Next-bar replacement needs the [boundary work](decisions/009-sloop-3-migration.md#replacing-a-playing-score); never silently apply it early.
+- **Modulation:** the [browser firmware](decisions/012-modulation-as-parameter-values.md#firmware-implications) supports phase, all clock/rate combinations and per-note restart on the five Jacquard targets. The live adapter still needs to send these values to the worklet.
+- **Score replacement:** next-bar replacement needs the [boundary work](decisions/009-sloop-3-migration.md#replacing-a-playing-score); never silently apply it early.
 - **App compatibility:** resolve locks, swing, ratchets, slide, accent and alternate-kit audition before migrating both apps. Use durations instead of ties. Defer sequenced arp and strum. Preserve saved code as text and report unsupported calls; don't silently rewrite or run it.
