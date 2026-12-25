@@ -15,7 +15,7 @@ const dry = { chorus: 0, delay: 0, reverb: 0 };
 
 test("detached scores start with seven synths and a kit; any slot can play either", () => {
   const score = new Score();
-  assert.deepEqual(score.get(), { bpm: 90 });
+  assert.deepEqual(score.get(), { bpm: 90, swing: 0 });
   assert.equal("play" in score, false);
   for (const index of [0, 1.5, 9, NaN]) assert.throws(() => score.track(index));
   for (let i = 1; i <= 8; i++) {
@@ -25,6 +25,7 @@ test("detached scores start with seven synths and a kit; any slot can play eithe
     assert.deepEqual(track.get(), {
       length: 16,
       division: "1/16",
+      swing: 0,
       level: 89,
       pan: 0,
       mute: false,
@@ -87,6 +88,7 @@ test("score and track settings merge partial writes, detach reads and validate t
   assert.deepEqual(before, {
     length: 7,
     division: "4T",
+    swing: 0,
     level: 85,
     mute: true,
     pan: -60,
@@ -100,7 +102,7 @@ test("score and track settings merge partial writes, detach reads and validate t
     { pan: -65 },
     { mute: 0 },
     { division: "3/4" },
-    { swing: 0 },
+    { swing: 101 },
     { sends: { delay: 128 } },
     { sends: { reverb: 10, unknown: 0 } },
     { sends: null },

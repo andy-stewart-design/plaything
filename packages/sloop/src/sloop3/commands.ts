@@ -5,12 +5,19 @@ import {
   synthPresetId,
   synthSound,
 } from "./catalog.ts";
+import { lockBytes } from "./locks.ts";
 import type { Lfo, ParameterValue } from "./parameter.ts";
 import { divisions, toTicks, type Condition } from "./pattern.ts";
 import type { SlotState } from "./track.ts";
 
 type Mixer = { level: number; pan: number; mute: boolean };
-type Pattern = { length: number; division: number; bytes: Uint8Array };
+type Pattern = {
+  length: number;
+  division: number;
+  bytes: Uint8Array;
+  swing: number;
+  locks: Uint8Array;
+};
 type LfoSource = [number, number, number, number, number, number];
 type EnvelopeSource = [
   5,
@@ -38,6 +45,7 @@ export type Edit =
   | ["master", number]
   | ["fill", boolean]
   | ["tempo", number]
+  | ["swing", number]
   | ["preset", number, number]
   | ["param", number, number, number]
   | ["sends", number, [number, number, number]]
@@ -144,7 +152,12 @@ function patternBytes({ settings: { length }, events }: SlotState) {
     );
     records.setUint8(at + 5, event.velocity);
     records.setUint8(at + 6, conditionByte(event.condition));
-    records.setUint8(at + 7, 1);
+    records.setUint8(
+      at + 7,
+      event.ratchet |
+        (event.accent ? 32 : 0) |
+        (event.kind === "note" && event.slide ? 16 : 0),
+    );
   });
   return bytes;
 }
@@ -154,9 +167,11 @@ function patternBytes({ settings: { length }, events }: SlotState) {
 // edits if the same preset is still playing. Never reload it just to reset.
 export function scoreCommands({
   bpm,
+  swing,
   slots,
 }: {
   bpm: number;
+  swing: number;
   slots: SlotState[];
 }) {
   const tracks = slots.map((slot, index) => {
@@ -164,7 +179,7 @@ export function scoreCommands({
     const edits = slotCommands(index, slot, undefined, false, defaults);
     return { drums: slot.sound.kind === "drums", edits, defaults };
   });
-  return { bpm, tracks };
+  return { bpm, swing, tracks };
 }
 
 export function slotCommands(
@@ -177,11 +192,12 @@ export function slotCommands(
   const commands: Edit[] = [];
   const {
     sound,
-    settings: { length, division, level, pan, mute, sends },
+    settings: { length, division, level, pan, mute, sends, swing },
   } = current;
   const before = previous?.sound;
   const prior = previous?.settings;
   const kindChanged = before?.kind !== sound.kind;
+  let presetLoaded = false;
   let sendBaseline = prior?.sends;
 
   if (sound.kind === "synth") {
@@ -194,6 +210,7 @@ export function slotCommands(
       ? synthSound(sound.engineName, sound.presetName)
       : undefined;
     if (factory) {
+      presetLoaded = true;
       commands.push([
         "preset",
         index,
@@ -215,6 +232,7 @@ export function slotCommands(
     before?.kind !== "drums" ||
     before.kitName !== sound.kitName
   ) {
+    presetLoaded = true;
     commands.push(["preset", index, kitPresetId(sound.kitName)]);
     // A native kit load retains the previous strip's sends, even for a dry kit.
     sendBaseline = undefined;
@@ -238,23 +256,26 @@ export function slotCommands(
     ]);
   }
   const bytes = patternBytes(current);
-  const oldBytes =
-    previous &&
-    !kindChanged &&
-    length === prior?.length &&
-    division === prior.division
-      ? patternBytes(previous)
-      : undefined;
+  const locks = lockBytes(current.locks, sound, length);
   if (
-    !oldBytes ||
-    bytes.length !== oldBytes.length ||
-    !bytes.every((byte, i) => byte === oldBytes[i])
+    !previous ||
+    kindChanged ||
+    length !== prior?.length ||
+    division !== prior.division ||
+    swing !== prior.swing ||
+    (presetLoaded && locks.length > 0) ||
+    !sameBytes(bytes, patternBytes(previous)) ||
+    !sameBytes(locks, lockBytes(previous.locks, previous.sound, length))
   ) {
     commands.push([
       "pattern",
       index,
-      { length, division: divisions.indexOf(division), bytes },
+      { length, division: divisions.indexOf(division), bytes, swing, locks },
     ]);
   }
   return commands;
+}
+
+function sameBytes(a: Uint8Array, b: Uint8Array) {
+  return a.length === b.length && a.every((byte, i) => byte === b[i]);
 }

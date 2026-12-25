@@ -57,7 +57,12 @@ test("queue copies a complete score, leaves editing live, and switches handles o
   assert.equal(changes.at(-1), false);
   assert.equal(player.queued, false);
   assert.equal(player.playing, true);
-  assert.deepEqual(player.get(), { bpm: 97, master: 0.7, fill: true });
+  assert.deepEqual(player.get(), {
+    bpm: 97,
+    swing: 0,
+    master: 0.7,
+    fill: true,
+  });
   assert.equal(player.track(1), track);
   assert.throws(() => old.noteOn(60), /reassigned/);
   assert.equal(track.instrument("drums").kitName, "909");
@@ -123,7 +128,12 @@ test("stale edits cannot overwrite the new pattern, but master, fill and live re
   assert.equal(dsp.voices, 0);
   assert.equal(dsp.positions()[1], 2);
   acknowledge();
-  assert.deepEqual(player.get(), { bpm: 240, master: 0.25, fill: true });
+  assert.deepEqual(player.get(), {
+    bpm: 240,
+    swing: 0,
+    master: 0.25,
+    fill: true,
+  });
   player.track(2).set("length", 4);
   synth.noteOn(64);
   await render(128);

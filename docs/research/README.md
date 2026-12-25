@@ -11,10 +11,12 @@ Research records **what we learned**. The [architecture index](../architecture.m
 | What matched Loom, and what sounds different?                | [Jacquard experiment](jacquard-experiment.md)                   |
 | What does it mean to give a parameter a signal?              | [Modulation](modulation.md)                                     |
 
+| What survives a live edit or queued score swap? | [SLOOP 3 articulation](sloop3-articulation.md) |
+
 ## Which implementation?
 
-- **Plaything apps:** the [package API](../../packages/sloop/README.md) still uses SLOOP 2. The graphical sequencer has three synth tracks and drums.
-- **Plaything's SLOOP 3 assets:** the [separate browser build](../../README.md#sloop-3-firmware-migration-branch) now has eight assignable tracks, Jacquard, its filters and modulation, and effects sends. The [browser host](../../vendor/sloop3-fm1/browser/README.md) lives in the submodule. The apps do not use these assets yet.
+- **Plaything apps:** the [sound check](../../apps/sloop-poc/README.md) uses the temporary [SLOOP 3 API](../../packages/sloop/README.md#live-sloop-3-playback). The graphical sequencer and its scratchpad still use the SLOOP 2 root entry point, with three synth tracks and drums.
+- **Plaything's SLOOP 3 assets:** the [separate browser build](../../README.md#sloop-3-firmware-migration-branch) now has eight assignable tracks, Jacquard, its filters and modulation, and effects sends. The [browser host](../../vendor/sloop3-fm1/browser/README.md) lives in the submodule. The sound check loads the packaged copies.
 - **Standalone SLOOP 3 POC:** a separate local project, `sloop3-poc`. The experiments below describe that project's original measurements. Their firmware changes were subsequently integrated into the browser fork. Paths like `compare.local/` in the experiment notes are relative to that project, not files required to build Plaything.
 
 ## Reading and updating the evidence

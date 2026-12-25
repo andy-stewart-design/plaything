@@ -1,6 +1,6 @@
 # Plaything architecture
 
-Plaything is a programmable music environment for the browser. Today, both demos use TypeScript to edit an instrument and its sequencer. SLOOP renders the audio and keeps musical time. The open question is how to keep feeding that sequencer new music as a composition evolves.
+Plaything is a programmable music environment for the browser. Today, two proof-of-concept apps use the instrument from TypeScript. The direction is code-first; the apps do not define instrument policy. SLOOP renders the audio and keeps musical time. The open question is how to keep feeding that sequencer new music as a composition evolves.
 
 ## Decision records
 
@@ -19,6 +19,8 @@ Plaything is a programmable music environment for the browser. Today, both demos
 | [011 · Eight freely assignable tracks](decisions/011-eight-assignable-tracks.md)             | Accepted | Can any track play either a synth or a drum kit?                                |
 | [012 · Modulation as parameter values](decisions/012-modulation-as-parameter-values.md)      | Accepted | How can a parameter accept either a number or a signal?                         |
 
+| [013 · Preserve sounding gestures](decisions/013-preserve-sounding-gestures.md) | Accepted | What should survive a live edit or a score swap? |
+
 ## Research
 
 The [research index](research/README.md) separates source comparisons, measured experiments and open ideas. These are references, not implementation requirements.
@@ -35,19 +37,19 @@ Demo → @plaything/sloop → state / commands → AudioWorklet → SLOOP WASM �
 Demo ← @plaything/sloop ← positions / load ← AudioWorklet
 ```
 
-The [sound check](../apps/sloop-poc/README.md) sends live notes and drum hits. The [sequencer demo](../apps/sloop-sequencer/README.md) also writes concrete steps for three synth tracks and one drum track. The [TypeScript API](../packages/sloop/README.md) sends edits to the worklet. Once a pattern is loaded, the firmware can repeat it without a JavaScript callback for every note. On synth tracks it can also [arpeggiate sequenced chords](../packages/sloop/README.md#sequenced-arpeggiator) at a separate rate.
+The [sound check](../apps/sloop-poc/README.md) sends live notes and drum hits through SLOOP 3. The [sequencer demo](../apps/sloop-sequencer/README.md) also writes concrete steps for three synth tracks and one drum track. The [TypeScript API](../packages/sloop/README.md) sends edits to the worklet. Once a pattern is loaded, the firmware can repeat it without a JavaScript callback for every note. On synth tracks it can also [arpeggiate sequenced chords](../packages/sloop/README.md#sequenced-arpeggiator) at a separate rate.
 
-The JavaScript scratchpad prepares a complete [score](../packages/sloop/README.md#applying-a-complete-score) in memory. While playing, the worklet can hold one replacement until the next global bar. The browser firmware reports the crossing before the first block of the new bar; the worklet applies the differences there and acknowledges the swap.
+The SLOOP 2 sequencer’s JavaScript scratchpad prepares a complete [score](../packages/sloop/README.md#applying-a-complete-score) in memory. While playing, the worklet can hold one replacement until the next global bar. The browser firmware reports the crossing before the first block of the new bar; the worklet applies the differences there and acknowledges the swap.
 
 The return path is for observation. A playhead update tells the UI which steps the firmware has already reached. It is **not** a signal to schedule those steps. A one-step loop can repeat without a position change at all.
 
 ## Proposed SLOOP 3 migration
 
-The [reviewed instrument API design](instrument-api.md) separates stable track slots from typed synth and drum handles. Callers edit settings with `get` and `set`, describe [modulation as plain values](decisions/012-modulation-as-parameter-values.md) and edit individual pitches or pads in fractional steps. During migration, `@plaything/sloop/sloop3` exports both the [detached score](../packages/sloop/README.md#detached-sloop-3-scores) and [live player](../packages/sloop/README.md#live-sloop-3-playback). Only `Sloop.create()` starts audio. The player sends changed settings, sounds and patterns in one worklet message per batch. It flushes edits before live input or transport commands. The root entry point and both apps still use SLOOP 2 for playback.
+The [reviewed instrument API design](instrument-api.md) separates stable track slots from typed synth and drum handles. Callers edit settings with `get` and `set`, describe [modulation as plain values](decisions/012-modulation-as-parameter-values.md) and edit individual pitches or pads in fractional steps. During migration, `@plaything/sloop/sloop3` exports both the [detached score](../packages/sloop/README.md#detached-sloop-3-scores) and [live player](../packages/sloop/README.md#live-sloop-3-playback). Only `Sloop.create()` starts audio. The player sends changed settings, sounds and patterns in one worklet message per batch. It flushes edits before live input or transport commands. The root entry point and sequencer app still use SLOOP 2.
 
 [ADR 009](decisions/009-sloop-3-migration.md) proposes replacing the current SLOOP 2 backend, not adding a second instrument. The grid would edit individually timed notes and drum hits. The temporary SLOOP 3 player already supports [next-bar replacement](instrument-api.md#applying-a-complete-score). Its versioned worklet stages one snapshot, then the browser host splits the native sequencer advance in the crossing block. The new score takes over at the global bar without restarting independent loops.
 
-The [SLOOP 3 build and sync workflow](../README.md#sloop-3-firmware-migration-branch) now produces a separate set of browser assets. Neither demo loads the SLOOP 3 worklet or WASM yet. The packaged browser host now supports [eight assignable tracks](decisions/011-eight-assignable-tracks.md), [Jacquard](research/jacquard-experiment.md) with per-voice filters and modulation, and chorus, delay and reverb sends. A queued swap preserves native track phase and existing releases on unchanged sounds, including across division changes. Preset or kind changes cut voices on the affected slot. This orders sequencer events at the boundary; it does not guarantee sample-accurate changes within a render block.
+The [SLOOP 3 build and sync workflow](../README.md#sloop-3-firmware-migration-branch) now produces a separate set of browser assets. The packaged browser host now supports [eight assignable tracks](decisions/011-eight-assignable-tracks.md), [Jacquard](research/jacquard-experiment.md) with per-voice filters and modulation, and chorus, delay and reverb sends. Live edits and bar swaps replace upcoming events while preserving sounding gestures on unchanged sounds. Current-step locks reconcile immediately; scheduled releases and ratchets keep their timing across division changes. Preset or kind changes cut voices on the affected slot. See [ADR 013](decisions/013-preserve-sounding-gestures.md) and the [source inspection](research/sloop3-articulation.md). This orders sequencer events at the boundary; it does not guarantee sample-accurate changes within a render block.
 
 ## Proposed composition path
 

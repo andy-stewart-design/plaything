@@ -8,12 +8,14 @@ import {
   type Sound,
   type Synth,
 } from "./instrument.ts";
+import { compatibleLocks, type PatternLock } from "./locks.ts";
 import { divisions, type TrackEvent } from "./pattern.ts";
 import { fields } from "./validate.ts";
 
 export type TrackSettings = {
   length: number;
   division: (typeof divisions)[number];
+  swing: number;
   level: number;
   pan: number;
   mute: boolean;
@@ -32,6 +34,7 @@ function configure(settings: TrackSettings, patch: Edits) {
   check(next.length, "length", 1, 128);
   if (!divisions.includes(next.division))
     throw new RangeError(`Unknown division: ${next.division}`);
+  check(next.swing, "swing", 0, 100);
   check(next.level, "level", 0, 127);
   check(next.pan, "pan", -64, 63);
   if (typeof next.mute !== "boolean")
@@ -66,12 +69,14 @@ export function bindSlot<S extends Synth, D extends Drums>(
   let settings: TrackSettings = {
     length: 16,
     division: "1/16",
+    swing: 0,
     level: 89,
     pan: 0,
     mute: false,
     sends: first.sends,
   };
   let events: TrackEvent[] = [];
+  let locks: PatternLock[] = [];
 
   function bind(assigned: Sound) {
     function access() {
@@ -80,9 +85,10 @@ export function bindSlot<S extends Synth, D extends Drums>(
         throw new Error(
           `Track ${number} was reassigned; get its current instrument`,
         );
-      return events;
+      return { events, locks, sound };
     }
     function loaded(sends: Sends) {
+      locks = compatibleLocks(locks, sound);
       settings.sends = sends;
       changed(true);
     }
@@ -110,6 +116,7 @@ export function bindSlot<S extends Synth, D extends Drums>(
     sound = next.sound;
     settings.sends = next.sends;
     events = [];
+    locks = [];
     current = bind(sound);
     changed(true);
     return current;
@@ -143,8 +150,9 @@ export function bindSlot<S extends Synth, D extends Drums>(
     },
     clear() {
       binding.active?.();
-      if (!events.length) return;
+      if (!events.length && !locks.length) return;
       events = [];
+      locks = [];
       changed();
     },
   });
@@ -155,7 +163,12 @@ export function bindSlot<S extends Synth, D extends Drums>(
       sound.kind === "synth"
         ? { ...sound, values: structuredClone(sound.values) }
         : { ...sound };
-    return { sound: patch, settings: get(), events: structuredClone(events) };
+    return {
+      sound: patch,
+      settings: get(),
+      events: structuredClone(events),
+      locks: structuredClone(locks),
+    };
   }
 
   function replace(next: ReturnType<typeof snapshot>) {
@@ -167,6 +180,7 @@ export function bindSlot<S extends Synth, D extends Drums>(
     }
     settings = next.settings;
     events = next.events;
+    locks = next.locks;
   }
 
   return { track, snapshot, replace };

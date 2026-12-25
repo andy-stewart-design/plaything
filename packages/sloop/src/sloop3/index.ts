@@ -9,6 +9,7 @@ export {
   type LiveDrums,
 } from "./live.ts";
 export type { CpuLoad, Meters } from "./audio.ts";
+export type { StepLocks } from "./locks.ts";
 export type { Track, TrackSettings } from "./track.ts";
 export type { Instrument, Synth, Drums } from "./instrument.ts";
 export type { ParameterValue, Lfo, Envelope } from "./parameter.ts";

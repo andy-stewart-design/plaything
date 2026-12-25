@@ -17,6 +17,9 @@ test("synth step writes are additive and patch each pitch independently", () => 
   assert.deepEqual(step.read(), [
     {
       kind: "note",
+      ratchet: 1,
+      slide: false,
+      accent: false,
       midi: 0,
       velocity: 100,
       duration: 1,
@@ -25,6 +28,9 @@ test("synth step writes are additive and patch each pitch independently", () => 
     },
     {
       kind: "note",
+      ratchet: 1,
+      slide: false,
+      accent: false,
       midi: 3,
       velocity: 91,
       duration: 1.37,
@@ -33,6 +39,9 @@ test("synth step writes are additive and patch each pitch independently", () => 
     },
     {
       kind: "note",
+      ratchet: 1,
+      slide: false,
+      accent: false,
       midi: 8,
       velocity: 100,
       duration: 1.37,
@@ -71,6 +80,8 @@ test("drum steps use GM pads and detach events and nested conditions", () => {
   condition.chance = 30;
   const expected = {
     kind: "hit",
+    ratchet: 1,
+    accent: false,
     midi: 42,
     velocity: 100,
     nudge: 0,

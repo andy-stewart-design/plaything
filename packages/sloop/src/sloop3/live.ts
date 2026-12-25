@@ -14,7 +14,12 @@ import { fields, range } from "./validate.ts";
 const defaultMaster = 10 ** (2 / 20);
 type Audio = Awaited<ReturnType<typeof connect>>;
 type Snapshot = ReturnType<Score[typeof snapshot]>;
-export type LiveSettings = { bpm: number; master: number; fill: boolean };
+export type LiveSettings = {
+  bpm: number;
+  swing: number;
+  master: number;
+  fill: boolean;
+};
 type Setting = {
   [K in keyof LiveSettings]: [key: K, value: LiveSettings[K]];
 }[keyof LiveSettings];
@@ -96,6 +101,7 @@ export class Sloop extends EventTarget {
   readonly #monitorCpu: boolean;
   #settings: LiveSettings = {
     bpm: defaultBpm,
+    swing: 0,
     master: defaultMaster,
     fill: false,
   };
@@ -166,8 +172,9 @@ export class Sloop extends EventTarget {
     if (!this.#pending || this.#disposed) return;
     this.#pending = false;
     const edits: Edit[] = [];
-    const { bpm, master, fill } = this.#settings;
+    const { bpm, swing, master, fill } = this.#settings;
     if (bpm !== this.#sent?.bpm) edits.push(["tempo", bpm]);
+    if (swing !== this.#sent?.swing) edits.push(["swing", swing]);
     // The processor starts at the requested master with fill off.
     if (this.#sent && master !== this.#sent.master)
       edits.push(["master", master]);
@@ -209,9 +216,10 @@ export class Sloop extends EventTarget {
   set(...args: [Partial<LiveSettings>] | Setting) {
     this.#active();
     const patch = args.length === 1 ? args[0] : { [args[0]]: args[1] };
-    fields(patch, ["bpm", "master", "fill"], "live settings");
+    fields(patch, ["bpm", "swing", "master", "fill"], "live settings");
     const next = { ...this.#settings, ...patch };
     check(next.bpm, "bpm", 40, 240);
+    check(next.swing, "swing", 0, 100);
     range(next.master, "master", 0, 2);
     if (typeof next.fill !== "boolean")
       throw new TypeError("fill must be boolean");
@@ -255,10 +263,11 @@ export class Sloop extends EventTarget {
   }
 
   #activate(next: Snapshot, appliedVersion?: number) {
-    this.#settings = { ...this.#settings, bpm: next.bpm };
+    const { bpm, swing } = next;
+    this.#settings = { ...this.#settings, bpm, swing };
     if (appliedVersion !== undefined) {
       this.#version = appliedVersion;
-      this.#sent = { ...this.#sent!, bpm: next.bpm };
+      this.#sent = { ...this.#sent!, bpm, swing };
     }
     this.#slots.forEach((slot, i) =>
       slot.replace(next.slots[i]!, appliedVersion !== undefined),

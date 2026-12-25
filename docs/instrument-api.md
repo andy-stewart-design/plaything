@@ -1,8 +1,8 @@
 # The imperative instrument API
 
-**Detached editing, live playback and next-bar replacement are implemented.** Use the temporary [SLOOP 3 entry point](../packages/sloop/README.md#live-sloop-3-playback). The root import and both apps still use SLOOP 2.
+**Detached editing, live playback, articulation and next-bar replacement are implemented.** Use the temporary [SLOOP 3 entry point](../packages/sloop/README.md#live-sloop-3-playback). The sound-check app uses this entry point. The root import and sequencer app (including the scratchpad) still use SLOOP 2.
 
-`@plaything/sloop` lets callers **edit, inspect and play** an instrument. A slider can change one control. A scratchpad can prepare a complete score. Both use the same editing operations. How to generate music or express it in Fluid is a [separate concern](decisions/003-typescript-api-boundary.md).
+`@plaything/sloop` lets callers **edit, inspect and play** an instrument. A slider can change one control. A scratchpad can prepare a complete score. Both use the same editing operations. The apps are proofs of concept for a code-first instrument, not the source of its API policy. How to generate music or express it in Fluid is a [separate concern](decisions/003-typescript-api-boundary.md).
 
 | Intent                | Convention                                                                        |
 | --------------------- | --------------------------------------------------------------------------------- |
@@ -50,11 +50,11 @@ sameSynth.get("cutoff"); // 80, not the factory value
 
 `instrument()` never changes the slot. `instrument("synth")` returns a `Synth`; `instrument("drums")` returns `Drums`. Asking for the **current kind** returns the existing instrument unchanged. Use the no-argument form when a caller must not reassign a track.
 
-**Switching kind is destructive.** Clear only that slot's old voices, events (including hidden steps). Load the new kind's default sound and sends. Keep the slot's length, division, level, pan, mute and running phase. The editor asks before clearing work. Reject stale instrument and step handles after reassignment, including reassignment by a score swap. Never reinterpret a pitch as a pad. See [ADR 011](decisions/011-eight-assignable-tracks.md).
+**Switching kind is destructive.** Clear only that slot's old voices, events and locks (including hidden steps). Load the new kind's default sound and sends. Keep the slot's length, division, swing, level, pan, mute and running phase. Any confirmation dialog is caller policy. Reject stale instrument and step handles after reassignment, including reassignment by a score swap. Never reinterpret a pitch as a pad. See [ADR 011](decisions/011-eight-assignable-tracks.md).
 
 ## 2. Sounds and parameter values
 
-`synth.engine(name)` loads the engine's default preset. Pass a second name to select a specific preset in the same operation. `synth.preset(name)` loads another preset on the current engine; `drums.kit(name)` loads a kit. Validate both names before switching. Sound changes within a kind preserve events but cut the old voices on that slot. **Loading a sound also writes its [track sends](#preset-and-send-order).**
+`synth.engine(name)` loads the engine's default preset. Pass a second name to select a specific preset in the same operation. `synth.preset(name)` loads another preset on the current engine; `drums.kit(name)` loads a kit. Validate both names before switching. Sound changes within a kind preserve events and only locks whose targets and values are valid for the new sound. They cut the old voices and cancel pending repeats on that slot. **Loading a sound also writes its [track sends](#preset-and-send-order).**
 
 Use the `engines`, `kits` and `pads` catalogs for discovery. Names are case-insensitive. Read the current selection from `synth.engineName` and `synth.presetName`, or `drums.kitName`. An explicit `engine(name)` loads the first listed preset, even on a slot initialized with INIT. Refresh the control list on sound changes: `synth.parameters` describes keys, labels, bounds, choices and modulation support. A choice has a numeric value and a display label. For example, on Jacquard, `synth.set("filter", 2)` selects LP24 and `synth.get("filter")` returns `2`.
 
@@ -119,24 +119,15 @@ Initially only Jacquard's Scan, Bend, Ripple, Cutoff and Resonance accept signal
 
 ```ts
 const step = synth.step(0);
-step.note([60, 64, 67], { duration: 4 });
-step.note(60, { velocity: 120 });
-step.note(67, { nudge: 0.15 });
-
-step.read(); // three notes, each still four steps long
-step.read(60); // one event: velocity 120, duration 4
-
-const hits = drums.step(0);
-hits.hit([36, 42]);
-hits.hit(42, { velocity: 72, condition: { chance: 60 } });
-hits.hit(42, { condition: "always" }); // keeps velocity 72
-hits.remove(42); // leaves 36
+step.note(60, { duration: 4 });
+step.note(60, { velocity: 120 }); // keeps duration 4
+step.read(60);
 ```
 
 **Notes and hits are additive.** The key is the step and MIDI pitch within the track. A new pitch gets defaults; a repeated pitch changes only the supplied fields. Nudge never changes identity. Arrays apply the same edit to each pitch independently. Reject duplicate pitches, invalid entries or overflow before mutating any of them.
 
-- `step.read()` returns a detached list (empty for a rest). `step.read(midi)` returns one event or `undefined`. `step.remove(midi)` removes just that event. `step.clear()` clears the position. Clear before writing if the intention is to replace the entire chord.
-- `track.events` includes step indices and hidden events, ordered by step then pitch. `track.clear()` clears the whole pattern, not its sound or settings. Steps are 0–127. Shortening a loop hides later steps; they still count toward the **128 events per track**. Capacity is not polyphony.
+- `step.read()` returns a detached list (empty for a rest). `step.read(midi)` returns one event or `undefined`. `step.remove(midi)` removes just that event. `step.clear()` clears both events and locks at the position. To remove events without clearing locks, use `remove`.
+- `track.events` includes step indices and hidden events, ordered by step then pitch. `track.clear()` clears all events and locks, not its sound or settings. Steps are 0–127. Shortening a loop hides later steps; they still count toward the **128 events per track**. Capacity is not polyphony.
 - Synth notes use MIDI 0–127 and have a duration. Hits use supported GM pitches from `pads`, not internal lane numbers. Both have velocity 1–127 (default 100), nudge (default 0) and one condition.
 
 ### Duration and nudge are measured in steps
@@ -146,6 +137,28 @@ hits.remove(42); // leaves 36
 `nudge: 0.1` means a tenth of a step late; negative is early. An early step-zero event wraps to the end of the loop. The score keeps the requested fractions exactly. Duration accepts 1/96 through 128 steps; nudge accepts −47/96 through +47/96. The playback conversion rounds to the nearest 1/96 step, with ties away from zero. For example, ±0.1 reads back as ±0.1 and converts to ±10 native ticks.
 
 Conditions are plain values: `"always"` (default), `"fill"`, `"notFill"`, `{ chance: 60 }` (10–90% by tens), or `{ pass: 2, of: 3 }` (one-based, 2–4 passes). SLOOP tests each event on each encounter. Conditions replace one another; setting `"always"` removes a restriction.
+
+### Locks and articulation
+
+Both synth and drum steps support `lock(key, value)`, `lock({ ... })`, `unlock(key)`, `unlock()` (all locks at that step) and the read-only `locks` getter (a detached map). A grouped lock edit patches only named targets and validates atomically; names are trimmed and case-insensitive, and duplicate aliases are rejected. Values are integers, not signal descriptions. Removing an event doesn't remove its step's locks.
+
+```ts
+step.lock({ pan: -24, reverb: 32 });
+step.unlock("pan");
+```
+
+- Both kinds accept `level`, `chorus`, `delay` and `reverb` (0–127), plus `pan` and `filter` (−64…63). `filter` is the bipolar track strip filter, not the synth's filter mode; on Jacquard use `step.lock("synth.filter", 2)` to select LP24. `synth.set("filter", 2)` instead changes the assigned mode.
+- Synth steps also accept the current engine's available catalog controls with native IDs 0–11 or 15 (trim), using their raw `synth.parameters` bounds. Only a synth key that collides with a strip key needs the `synth.` prefix. There are **32 step/target pairs per track**, independent of the 128-event limit. Hidden steps count toward both limits.
+- A lock is active for the nominal step even on a rest, with a skipped event or when its trigger is nudged or swung. Active locks reconcile immediately on edits and swaps, including one-step loops. Their numeric values override playback after modulation; assigned values and phase are unchanged. Because locks act on the strip and patch, a held or auditioned voice can hear them even though live input isn't a sequenced event.
+
+| Setting   | Where                                                                     | Playback                                                                                                                                                                                              |
+| --------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `swing`   | `score.set("swing", n)`, `sloop.set("swing", n)`, `track.set("swing", n)` | Integer 0–100, default 0 at each level. Add global and track values and cap at 100; straight divisions delay odd zero-based steps by up to half a step. Triplets ignore sequencer swing.              |
+| `ratchet` | `note` and `hit` options                                                  | Integer 1–4, default 1; total triggers, not extra repeats. One condition test launches the group. Spacing uses the launching step and swing, not note duration; repeats normally taper in velocity.   |
+| `accent`  | `note` and `hit` options                                                  | Boolean, default `false`. Forces full velocity on the first attack. Repeats taper from the original stored velocity.                                                                                  |
+| `slide`   | `note` options only                                                       | Boolean, default `false`. Outgoing intent toward an actual subsequent trigger using an eligible sounding sequenced mono voice. A live key, skipped note, or inferred preceding event is not a source. |
+
+The host latches slide overlap on the launching grid, taking nudge and swing into account. That overlap sets a deadline, not a promised destination: only an actual incoming trigger before release can consume the intent. These options patch per event, just like velocity. For replacement semantics see [ADR 013](decisions/013-preserve-sounding-gestures.md).
 
 ## 4. Mixer, playback and score replacement
 
@@ -187,7 +200,7 @@ sloop.addEventListener("change", () => console.log(sloop.get()));
 sloop.play();
 ```
 
-- Both `Score` and `Sloop` accept `bpm` (40–240). Only the live instrument accepts `master` (linear gain 0–2, unity 1, default +2 dB) and `fill` (boolean latch). Flush pending edits before audition or Play. Release a held key on its original slot, not the current selection.
+- Both `Score` and `Sloop` accept `bpm` (40–240) and global `swing`. Only the live instrument accepts `master` (linear gain 0–2, unity 1, default +2 dB) and `fill` (boolean latch). Flush pending edits before audition or Play. Release a held key on its original slot, not the current selection.
 - `play()` starts at zero and does nothing if already playing. `stop()` releases sequenced notes naturally; held live keys, drum tails and effects can continue. `panic()` stops and immediately silences voices and effects, even while stopped. Neither erases the composition. Finish with `await sloop.dispose()`.
 - Listen for `change` for edits, `transport` for `playing` and eight `positions` in slot order (−1 inactive). Reports describe playback; never schedule from them.
 - `meters` reports voice count, stereo peaks and holds, limiter reduction, LUFS and true peak. `resetLoudness()` resets measurement, not playback. `cpu` reports optional render-budget usage. Read `sloop.meters` and `sloop.cpu` on their respective events; both start undefined.
@@ -205,13 +218,13 @@ next.track(3).set({ sends: { delay: 64 } }); // applied snapshot still has 12
 
 `apply` copies a complete score, not a patch. In this example the live mute and tempo revert to the score's settings at the swap. Master, fill, held keys and meters are not score data. Applying never starts or restarts playback.
 
-- `apply(score)` takes effect immediately and supersedes any queued score. The bar option also takes effect immediately while stopped. An immediate pattern replacement can release that track's sequenced notes.
+- `apply(score)` takes effect immediately and supersedes any queued score. The bar option also takes effect immediately while stopped.
 - While playing, `{ quantize: "bar" }` queues a copied snapshot for the next global 4/4 downbeat. The latest accepted request wins; invalid calls leave the queue and active score alone. Live edits still apply immediately, but the swap replaces the score data, including intervening edits.
 - Listen for `change` when a score is queued or becomes active. Read `sloop.queued` (a read-only boolean) for an outstanding replacement; live reads switch to the queued score on worklet acknowledgement. Stop and Panic instead promote the waiting score as part of stopping, without restarting playback.
-- The queued swap preserves native track phase, unchanged motion and scheduled releases on unchanged sounds, even when the queued division changes. A changed preset or kind cuts the affected slot's voices. This is native sequencer event ordering, not a sample-accuracy guarantee. See [ADR 006](decisions/006-pattern-buffering.md).
+- Immediate edits and bar swaps preserve native track phase, unchanged motion, scheduled releases and latched ratchets on unchanged sounds, even when the division changes. Current-step locks reconcile against the incoming pattern. A changed preset or kind cuts the affected slot's voices and cancels repeats. This is native sequencer event ordering, not a sample-accuracy guarantee. See [ADR 006](decisions/006-pattern-buffering.md).
 
 ## Implementation checkpoints
 
-- **Detached model:** 90 BPM, 16 sixteenths, level 89 (0–127), pan 0 (−64…63), unmuted, sends 0–127. The live adapter translates mixer units at the package boundary and applies the [native timing limits](decisions/009-sloop-3-migration.md#editing-a-score).
+- **Detached model:** 90 BPM, 16 sixteenths, swing 0, level 89 (0–127), pan 0 (−64…63), unmuted, sends 0–127. The live adapter translates mixer units at the package boundary and applies the [native timing limits](decisions/009-sloop-3-migration.md#editing-a-score).
 - **Modulation:** the [browser firmware](decisions/012-modulation-as-parameter-values.md#firmware-implications) supports phase, all clock/rate combinations and per-note restart on the five Jacquard targets. The live adapter sends the assigned descriptions, not modulation samples.
-- **App compatibility:** the SLOOP 3 public API has no locks or ratchets. Resolve compatibility for those, swing, slide, accent and alternate-kit audition before migrating both apps. Use durations instead of ties. Defer sequenced arp and strum. Preserve saved code as text and report unsupported calls; don't silently rewrite or run it.
+- **App compatibility:** the sound check uses SLOOP 3. Verify articulation, locks and alternate-kit audition in the sequencer port; exposed controls do not imply SLOOP 2 parity. Use durations instead of ties. Defer sequenced arp and strum. Preserve saved code as text and report unsupported calls; don't silently rewrite or run it.

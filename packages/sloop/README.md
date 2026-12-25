@@ -178,7 +178,8 @@ audio with the packaged worklet and WASM.
 This temporary entry point exports `Score`, `Sloop`, the `engines`, `kits`,
 `pads` and `divisions` catalogs, and the associated TypeScript types.
 Creating a score doesn't fetch WASM or start audio. Don't pass these
-scores to the SLOOP 2 player.
+scores to the SLOOP 2 player. The sound-check app uses this entry point; the
+sequencer and scratchpad still use the SLOOP 2 root entry point.
 
 ```ts
 import { Score } from "@plaything/sloop/sloop3";
@@ -201,10 +202,19 @@ console.log(synth.step(0).read(60), track.get("sends"));
 ```
 
 Use `track.instrument()` to inspect without assigning. Changing between
-`"synth"` and `"drums"` clears that slot's events and invalidates its old
+`"synth"` and `"drums"` clears that slot's events and locks and invalidates its old
 instrument and step handles. Use `score.replace(other)` to copy an entire
 score without sharing mutable state. See the [instrument API](../../docs/instrument-api.md)
 for event editing, parameter values and playback.
+
+Both step kinds support `lock(key, value)`, `lock({ ... })`, `unlock(key)`,
+`unlock()` and a detached `locks` map. Locks are numeric overrides on the
+nominal step, including rests, with 32 step/target pairs per track. `filter`
+is the bipolar strip filter; `synth.filter` is Jacquard’s filter mode.
+Global and track `swing` are integers 0–100; `note` and `hit` options include
+`ratchet` (1–4) and boolean `accent`. Only `note` accepts boolean `slide`
+(outgoing intent). See [locks and articulation](../../docs/instrument-api.md#locks-and-articulation)
+for targets, ranges and timing.
 
 ## Live SLOOP 3 playback
 
@@ -219,7 +229,7 @@ sloop.apply(score);
 sloop.play();
 ```
 
-- `apply(score)` copies all eight tracks and tempo immediately and cancels any
+- `apply(score)` copies all eight tracks, tempo and global swing immediately and cancels any
   waiting replacement. `apply(score, { quantize: "bar" })` is also immediate
   while stopped. Neither starts or restarts transport.
 - While playing, `{ quantize: "bar" }` queues one copied snapshot for the next
@@ -227,10 +237,11 @@ sloop.play();
   source score don't change the snapshot. Listen for `change` and read the
   boolean `sloop.queued` to observe the queue. The live score reflects the
   queued replacement when the worklet acknowledges it.
-- At the bar, native track phase and existing releases on unchanged sounds
-  are preserved, even for a queued division change. A changed preset or kind
-  cuts that slot's voices. Immediate pattern replacement can release
-  sequenced notes on the affected track.
+- Immediate edits and bar swaps preserve track phase, scheduled releases and
+  latched ratchets on unchanged sounds, including across division changes.
+  Locks reconcile immediately at the current nominal step. A changed preset
+  or kind cuts that slot's voices and cancels repeats. See
+  [ADR 013](../../docs/decisions/013-preserve-sounding-gestures.md).
 - Edit the live tracks just like the score. Only live synths have
   `noteOn(midi, velocity)` and `noteOff(midi)`; only live kits have
   `hit(midi, velocity)`. Velocity defaults to 100. Mute affects the sequence,
@@ -246,6 +257,3 @@ sloop.play();
   `panic()` stops and silences everything, even while stopped. Both promote a
   waiting score without restarting playback. Call `await sloop.dispose()`
   when finished.
-
-The SLOOP 3 public API does not expose locks or ratchets. App and scratchpad
-compatibility is deferred to the migration.

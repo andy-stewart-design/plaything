@@ -13,7 +13,7 @@ import { open, renderer } from "./support/player.ts";
 test("initializes all eight slots and flushes validated edits before live commands", async (t) => {
   const { player, node, initial, take } = await open(t);
   const master = 10 ** (2 / 20);
-  assert.deepEqual(player.get(), { bpm: 90, master, fill: false });
+  assert.deepEqual(player.get(), { bpm: 90, swing: 0, master, fill: false });
   assert.equal(node.options.processorOptions.master, master);
   assert.equal(player.playing, false);
   assert.equal(initial.length, 1);
@@ -25,7 +25,8 @@ test("initializes all eight slots and flushes validated edits before live comman
     edits.filter((c) => Array.isArray(c) && c[0] === "preset"),
     Array.from({ length: 8 }, (_, i) => ["preset", i, i === 7 ? 158 : 194]),
   );
-  assert.equal(edits.length, 26);
+  assert.deepEqual(edits[1], ["swing", 0]);
+  assert.equal(edits.length, 27);
   const changes: number[] = [];
   player.addEventListener("change", () => changes.push(player.get("bpm")));
   assert.throws(() => player.set({ bpm: 120, master: 2.01 }));
@@ -36,7 +37,7 @@ test("initializes all eight slots and flushes validated edits before live comman
   assert.throws(() => player.track(0));
   assert.throws(() => player.track(9));
   assert.deepEqual(changes, []);
-  assert.deepEqual(player.get(), { bpm: 90, master, fill: false });
+  assert.deepEqual(player.get(), { bpm: 90, swing: 0, master, fill: false });
   player.set({ bpm: 120, fill: true, master: 1.25 });
   player.set("master", 1);
   assert.deepEqual(changes, [120, 120]);
@@ -80,7 +81,17 @@ test("initializes all eight slots and flushes validated edits before live comman
   assert.deepEqual(take(), [
     ["preset", 1, 158],
     ["sends", 1, [0, 0, 0]],
-    ["pattern", 1, { length: 16, division: 2, bytes: new Uint8Array() }],
+    [
+      "pattern",
+      1,
+      {
+        length: 16,
+        division: 2,
+        swing: 0,
+        locks: new Uint8Array(),
+        bytes: new Uint8Array(),
+      },
+    ],
     ["hit", 1, 4, 72],
   ]);
 });
@@ -96,7 +107,13 @@ test("all step mutations sync; Play and Stop are idempotent, Panic always sends"
   const pattern = (bytes: number[]) => [
     "pattern",
     7,
-    { length: 16, division: 2, bytes: Uint8Array.from(bytes) },
+    {
+      length: 16,
+      division: 2,
+      swing: 0,
+      locks: new Uint8Array(),
+      bytes: Uint8Array.from(bytes),
+    },
   ];
   const kick = [0, 0, 96, 0, 0, 127, 0, 1];
   assert.deepEqual(take(), [
@@ -136,7 +153,12 @@ test("immediate apply takes a complete copy without restarting unchanged slots o
   player.set({ master: 0.9, fill: true });
   player.apply(score);
   assert.equal(player.playing, false);
-  assert.deepEqual(player.get(), { master: 0.9, fill: true, bpm: 131 });
+  assert.deepEqual(player.get(), {
+    master: 0.9,
+    fill: true,
+    bpm: 131,
+    swing: 0,
+  });
   assert.equal(track.instrument(), synth);
   assert.equal(synth.presetName, "VOWEL PAD");
   assert.equal(step.read(60)?.velocity, 100);
@@ -179,6 +201,8 @@ test("immediate apply takes a complete copy without restarting unchanged slots o
       {
         length: 16,
         division: 2,
+        swing: 0,
+        locks: new Uint8Array(),
         bytes: Uint8Array.of(96, 0, 96, 0, 60, 100, 0, 1),
       },
     ],
@@ -188,7 +212,12 @@ test("immediate apply takes a complete copy without restarting unchanged slots o
   assert.equal(track.events.length, 0);
   assert.equal(synth.presetName, "INIT");
   assert.equal(player.track(8).instrument().kind, "drums");
-  assert.deepEqual(player.get(), { bpm: 90, master: 0.9, fill: true });
+  assert.deepEqual(player.get(), {
+    bpm: 90,
+    swing: 0,
+    master: 0.9,
+    fill: true,
+  });
 });
 
 test("apply supersedes pending loads and sends a single replacement batch", async (t) => {

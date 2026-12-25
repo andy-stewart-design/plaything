@@ -16,7 +16,7 @@ Keep one pending [score](../../packages/sloop/README.md#applying-a-complete-scor
 
 ## SLOOP 3 implementation
 
-The decision above describes the SLOOP 2 scratchpad path. The separate [SLOOP 3 player](../../packages/sloop/README.md#live-sloop-3-playback) uses `apply(score, { quantize: "bar" })` and reports queue state through `change` and `queued`. Its versioned worklet splits the native sequencer advance within the crossing block rather than waiting for the next render. See [ADR 009](009-sloop-3-migration.md#replacing-a-playing-score). Neither app nor the scratchpad has migrated.
+The decision above describes the SLOOP 2 scratchpad path. The separate [SLOOP 3 player](../../packages/sloop/README.md#live-sloop-3-playback) uses `apply(score, { quantize: "bar" })` and reports queue state through `change` and `queued`. Its versioned worklet splits the native sequencer advance within the crossing block rather than waiting for the next render. See [ADR 009](009-sloop-3-migration.md#replacing-a-playing-score). The sound-check app uses SLOOP 3; the sequencer and its scratchpad still use SLOOP 2. [ADR 013](013-preserve-sounding-gestures.md) specifies how SLOOP 3 handles locks and sounding gestures at either an immediate edit or a queued boundary.
 
 ## Consequences
 

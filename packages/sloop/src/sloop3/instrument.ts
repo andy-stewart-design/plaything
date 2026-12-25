@@ -1,4 +1,5 @@
 import { drumSound, synthSound, type Sends } from "./catalog.ts";
+import type { PatternLock } from "./locks.ts";
 import { validateValue, type ParameterValue } from "./parameter.ts";
 import { drumStep, synthStep, type TrackEvent } from "./pattern.ts";
 import { fields } from "./validate.ts";
@@ -8,14 +9,18 @@ type SynthSound = ReturnType<typeof synthSound>["sound"];
 type DrumSound = ReturnType<typeof drumSound>["sound"];
 export type Sound = SynthSound | DrumSound;
 
-type Access = () => TrackEvent[];
+export type PatternAccess = () => {
+  events: TrackEvent[];
+  locks: PatternLock[];
+  sound: Sound;
+};
 type SetSends = (sends: Sends) => void;
 
 // A sound object lives for one assignment, across preset loads of the same
 // kind. Access checks that the instrument still owns this slot.
 export function synthHandle(
   sound: SynthSound,
-  access: Access,
+  access: PatternAccess,
   setSends: SetSends,
   changed: () => void,
 ) {
@@ -96,7 +101,7 @@ export function synthHandle(
 
 export function drumHandle(
   sound: DrumSound,
-  access: Access,
+  access: PatternAccess,
   setSends: SetSends,
   changed: () => void,
 ) {

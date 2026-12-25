@@ -3,7 +3,13 @@ import { test } from "node:test";
 import { slotCommands } from "../sloop3/commands.ts";
 import { createSlot } from "../sloop3/track.ts";
 
-const emptyPattern = { length: 16, division: 2, bytes: new Uint8Array() };
+const emptyPattern = {
+  length: 16,
+  division: 2,
+  swing: 0,
+  locks: new Uint8Array(),
+  bytes: new Uint8Array(),
+};
 
 test("initialize native sounds by ID without overwriting factory parameters or synth sends", () => {
   const synth = createSlot(1);
@@ -136,6 +142,8 @@ test("patterns encode local ticks, conditions, wrapped starts and lanes without 
       {
         length: 4,
         division: 3,
+        swing: 0,
+        locks: new Uint8Array(),
         bytes: Uint8Array.of(
           118,
           1,
@@ -176,7 +184,17 @@ test("patterns encode local ticks, conditions, wrapped starts and lanes without 
   assert.deepEqual(slotCommands(2, snapshot(), empty), [
     ["preset", 2, 158],
     ["sends", 2, [0, 0, 0]],
-    ["pattern", 2, { length: 4, division: 3, bytes: new Uint8Array() }],
+    [
+      "pattern",
+      2,
+      {
+        length: 4,
+        division: 3,
+        swing: 0,
+        locks: new Uint8Array(),
+        bytes: new Uint8Array(),
+      },
+    ],
   ]);
   drums.step(0).hit(42, { condition: "notFill" });
   drums.step(1).hit(36, { condition: "fill" });
@@ -189,6 +207,8 @@ test("patterns encode local ticks, conditions, wrapped starts and lanes without 
       {
         length: 4,
         division: 3,
+        swing: 0,
+        locks: new Uint8Array(),
         bytes: Uint8Array.of(
           0,
           0,
