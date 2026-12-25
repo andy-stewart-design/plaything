@@ -42,3 +42,32 @@ export function Ratchet(props: { value: number; change: (v: number) => void }) {
     </div>
   );
 }
+
+export function NumberField(props: {
+  name: string;
+  value: number;
+  min: number;
+  max: number;
+  change: (value: number) => void;
+}) {
+  return (
+    <label class={styles.number}>
+      {props.name}
+      <input
+        type="number"
+        step="any"
+        min={props.min}
+        max={props.max}
+        value={props.value}
+        onChange={(e) => {
+          const input = e.currentTarget;
+          if (!input.value || !input.reportValidity()) {
+            input.value = String(props.value);
+            return;
+          }
+          props.change(input.valueAsNumber);
+        }}
+      />
+    </label>
+  );
+}

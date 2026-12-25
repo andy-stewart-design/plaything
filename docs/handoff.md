@@ -1,6 +1,6 @@
-# Plaything handoff: SLOOP 3 after Step 3.5
+# Plaything handoff: SLOOP 3 after Step 4b
 
-**Resume here:** the SLOOP 3 instrument supports next-bar replacement and native sequencing gestures. Andy has auditioned the migrated sound check (`apps/sloop-poc`). The sequencer, scratchpad and package root still use SLOOP 2. Confirm the next slice with Andy. Both apps are experiments, not product specifications: the eventual experience is code-first, and audition policy belongs to the caller.
+**Resume here:** the SLOOP 3 instrument supports next-bar replacement and native sequencing gestures. Andy has auditioned the migrated sound check (`apps/sloop-poc`). The sequencer and scratchpad now use the same temporary SLOOP 3 API as the sound check. The package root still uses SLOOP 2. Confirm verification and retirement scope with Andy. Both apps are experiments, not product specifications: the eventual experience is code-first, and audition policy belongs to the caller.
 
 ## First five minutes
 
@@ -15,7 +15,7 @@ git -C vendor/sloop3-fm1 status -sb -uall
 git -C vendor/sloop3-fm1 log -2 --oneline
 ```
 
-Step 3.5 was developed on Plaything `bd75632` and firmware `ece3d41`. Check both working trees and the recorded gitlink rather than assuming the changes are committed. Include new files (notably `seq/test_gestures.c` in the fork, the package lock implementation and tests, and ADR 013 and its research note in Plaything). A parent diff alone won't show the firmware edits. Don't reset, clean or update the submodule over local work.
+Step 3.5 is committed as Plaything `5558e4a` and firmware `e6e6931`. Check both working trees and the recorded gitlink before touching local work. A parent diff alone won't show firmware edits. Don't reset, clean or update the submodule over local work.
 
 Andy handles commits and pushes in GitHub Desktop. Commit and publish the firmware fork first, then include its new `vendor/sloop3-fm1` gitlink, matching generated assets, tests and docs in Plaything. Don't commit or push on Andy's behalf unless asked.
 
@@ -30,11 +30,11 @@ Read [AGENTS.md](../AGENTS.md), [architecture and ADR index](architecture.md), [
 
 Track numbers are **1–8**; steps are **0–127**. `track.instrument()` inspects. Passing `"synth"` or `"drums"` **assigns** that kind: idempotent for the same kind, destructive otherwise. Confirm conversions in the UI and reacquire stale handles. Notes and hits are additive by pitch, not chord replacement. Durations and nudges use fractional local steps. Parameter values are numbers or complete LFO/envelope descriptions. Presets write their sends; later send edits win. See the [package README](../packages/sloop/README.md#live-sloop-3-playback) for examples.
 
-## Recommended next work: Step 4b
+## Step 4b — sequencer port
 
-1. **Agree on the scope of `apps/sloop-sequencer`.** Inspect `src/session.ts`, `App.tsx`, `demo.ts`, `selection.ts` and `components/`. The API now provides locks, swing, ratchets, slide and accent. Use per-pitch edits and durations rather than chord replacement and ties. Don't assume a fixed drum slot or 64 steps. Sequenced arp and strum are deferred; keep preview behaviour separate from the score.
-2. **Keep the scratchpad contract.** Evaluate trusted local JavaScript explicitly against a fresh `Score` bound to `sloop`. A failed evaluation must leave active and pending scores alone. Default to next-bar application while running; when stopped, apply then call `play()` separately. GUI edits stay immediate until the next complete replacement. Preserve `plaything.scratchpad` as text, never auto-run it, and explain unsupported old calls rather than silently rewriting them.
-3. **Retire SLOOP 2 only after both apps are verified and Andy agrees.** Then consolidate the package entry point and revisit ADR 009. The temporary parallel exports are not a permanent multi-engine architecture.
+- The [sequencer](../apps/sloop-sequencer/README.md) edits eight assignable synth/kit slots and individual events. The Step editor shows duration instead of ties, nudge, conditions, ratchets, accent, synth slide and locks (including on rests). Pad audition does not write events. Changing kind or clearing a track asks for confirmation, including for hidden data.
+- **Run** evaluates trusted, synchronous scratchpad text against a fresh detached `Score`. It defaults to next-bar while playing and applies then starts playback while stopped. A failed evaluation leaves active and pending scores alone. `plaything.scratchpad` stores text only; legacy calls get migration guidance, not automatic execution or rewriting. Sequenced arp and strum are deferred.
+- Before retiring SLOOP 2, verify both apps with Andy. In the sequencer, check explicit Run, queue supersession and failed Run, reload with legacy text, preset and kit changes, per-event edits, rest locks and sounding gestures across a swap. Then revisit [ADR 009](decisions/009-sloop-3-migration.md), which remains **Proposed** until Andy agrees to retire the SLOOP 2 root.
 
 Keep UI in the apps (SolidJS and colocated CSS Modules for the sequencer). The framework-independent TypeScript API controls the instrument; it isn't an authoring DSL. More guest engines, effects, Fluid, MIDI and continuous generation can wait. Ask one material design question at a time.
 
@@ -56,9 +56,15 @@ fnm exec --using=24 pnpm firmware:sloop3:sync
 fnm exec --using=24 pnpm firmware:sloop3:test
 fnm exec --using=24 pnpm exec prettier --check --ignore-path /dev/null vendor/sloop3-fm1/browser/{worklet.mjs,test_worklet.mjs,test_swap.mjs,README.md}
 
+# Sequencer (no server)
+fnm exec --using=24 pnpm --filter sloop-sequencer exec node --test test/scratchpad.test.ts
+fnm exec --using=24 pnpm --filter sloop-sequencer check
+fnm exec --using=24 pnpm --filter sloop-sequencer lint
+fnm exec --using=24 pnpm --filter sloop-sequencer build
+
 # Package and workspace
 fnm exec --using=24 pnpm --filter @plaything/sloop test
-fnm exec --using=24 pnpm format
+# Use scoped Prettier for files changed in your slice.
 fnm exec --using=24 pnpm check
 fnm exec --using=24 pnpm lint
 fnm exec --using=24 pnpm build
@@ -66,7 +72,9 @@ git diff --check
 git -C vendor/sloop3-fm1 diff --check
 ```
 
-Step 3.5 verification on the working trees above: **102 package tests, 804 native/WASM comparisons with zero PCM difference, 36 combined swap/worklet tests**, native gesture and Jacquard tests and workspace checks passed. Timing coverage includes every integer tempo from 40–240 BPM and all 100 division transitions. These compare the browser fork's native and WASM builds, not the hardware.
+Step 4b verification on Plaything `5558e4a` plus the sequencer migration, with firmware `e6e6931`: three detached scratchpad tests and 102 package tests passed under Node 24. Separate muted Chromium 153 smoke checks exercised the production bundle with intercepted assets and the built worklet loaded via a blob URL. They covered saved and blocked storage, explicit Run, failed Run with a queue, a kind change on the downbeat, Immediate, Stop, Panic during startup, Fill, Reset, recovery from load and worklet errors, per-pitch editing, rest locks, step 128 and independent kits. No manual listening or cross-browser verification yet.
+
+Step 3.5 verification: **102 package tests, 804 native/WASM comparisons with zero PCM difference, 36 combined swap/worklet tests**, native gesture and Jacquard tests and workspace checks passed. Timing coverage includes every integer tempo from 40–240 BPM and all 100 division transitions. These compare the browser fork's native and WASM builds, not the hardware.
 
 At Step 3, a short Chromium 147 production-bundle check exercised four successive swaps on eight tracks, reaching 32 voices with no reported render overruns. That's a smoke test, not a device performance guarantee or sample-accuracy claim.
 

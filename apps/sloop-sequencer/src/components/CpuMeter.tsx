@@ -1,4 +1,4 @@
-import type { CpuLoad } from "@plaything/sloop";
+import type { CpuLoad } from "@plaything/sloop/sloop3";
 import styles from "./CpuMeter.module.css";
 
 function percent(value: number | undefined) {

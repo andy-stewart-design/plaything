@@ -158,3 +158,13 @@
     flex-basis: 100%;
   }
 }
+.number input {
+  width: 115px;
+  min-height: 34px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--raised);
+  color: var(--text);
+  font: 13px var(--mono);
+}

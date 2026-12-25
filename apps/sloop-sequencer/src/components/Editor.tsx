@@ -1,69 +1,105 @@
-import { Show, createMemo, createSignal } from "solid-js";
-import { divisions, type TrackSettings } from "@plaything/sloop";
-import { drumIndex } from "../demo";
+import { For, Show, createMemo, createSignal } from "solid-js";
+import {
+  divisions,
+  type Instrument,
+  type TrackSettings,
+} from "@plaything/sloop/sloop3";
 import { numberLabel, title } from "../notes";
 import type { Selection, Tab } from "../selection";
-import { part, type Session } from "../session";
-import { ArpEditor } from "./ArpEditor";
+import type { Session } from "../session";
 import { Slider } from "./Controls";
 import { Icon, trackIcons } from "./Icon";
 import { SoundEditor } from "./SoundEditor";
-import { DrumEditor, SynthEditor } from "./StepEditor";
+import { StepEditor } from "./StepEditor";
 import styles from "./Editor.module.css";
 
 type Props = {
   session: Session;
   selection: Selection;
+  select: (next: Selection) => void;
   tab: Tab;
   open: (tab: Tab) => void;
   clear: () => void;
 };
 
-const targets = [
-  "pan",
-  "level",
-  "attack",
-  "decay",
-  "sustain",
-  "release",
-] as const;
-type Target = (typeof targets)[number];
+type CellProps = Pick<Props, "session" | "selection">;
+const sends = ["chorus", "delay", "reverb"] as const;
+const stripTargets = [
+  { key: "pan", label: "Pan", min: -64, max: 63 },
+  { key: "level", label: "Level", min: 0, max: 127 },
+  ...sends.map((key) => ({ key, label: title(key), min: 0, max: 127 })),
+  { key: "filter", label: "Strip filter", min: -64, max: 63 },
+];
 
-function Locks(props: Pick<Props, "session" | "selection">) {
-  const drums = () => props.selection.track === drumIndex;
-  const [target, setTarget] = createSignal<Target>("pan");
-  const name = () => (drums() ? "pan" : target());
-  function read(key: Target) {
-    const { track, step } = props.selection;
-    const s = props.session.current();
-    return drums()
-      ? s?.drums.step(step).getLock("pan")
-      : s
-          ?.track(track + 1)
-          .step(step)
-          .getLock(key);
-  }
+function lockTargets(instrument: Instrument) {
+  if (instrument.kind === "drums") return stripTargets;
+  // All currently exposed catalog controls use lockable IDs. Strip names
+  // take precedence, so colliding synth controls need the synth namespace.
+  return [
+    ...stripTargets,
+    ...instrument.parameters.map(({ key, label, min, max }) => ({
+      key: stripTargets.some(
+        (target) => target.key.toLowerCase() === key.toLowerCase(),
+      )
+        ? `synth.${key}`
+        : key,
+      label: `Synth ${label}`,
+      min,
+      max,
+    })),
+  ];
+}
+
+function Locks(props: CellProps) {
+  const slot = () => props.session.score().track(props.selection.track + 1);
+  const instrument = () => slot().instrument();
+  const locks = createMemo(() => instrument().step(props.selection.step).locks);
+  const targets = createMemo(() => lockTargets(instrument()));
+  const [key, setKey] = createSignal("pan");
+  const target = () =>
+    targets().find((target) => target.key === key()) ?? stripTargets[0];
+  const value = () => locks()[target().key];
   const base = () => {
-    const key = name();
-    const track = props.selection.track;
-    if (key === "pan" || key === "level")
-      return props.session.settings(track)[key];
-    return (
-      props.session
-        .current()
-        ?.track(track + 1)
-        .get(key) ?? 0
-    );
+    const { key } = target();
+    const track = slot();
+    const current = instrument();
+    switch (key) {
+      case "pan":
+      case "level":
+        return track.get(key);
+      case "chorus":
+      case "delay":
+      case "reverb":
+        return track.get("sends")[key];
+      case "filter":
+        return 0;
+      default: {
+        const assigned =
+          current.kind === "synth"
+            ? current.get(key.replace(/^synth\./, ""))
+            : target().min;
+        return typeof assigned === "number" ? assigned : assigned.range[0];
+      }
+    }
   };
-  function write(value: number | null) {
+  function write(next: number | null) {
     const { track, step } = props.selection;
-    const key = name();
-    void props.session.run((s) => {
-      if (track === drumIndex) s.drums.step(step).lock("pan", value);
-      else
-        s.track(track + 1)
-          .step(step)
-          .lock(key, value);
+    const { key, min, max } = target();
+    const current = instrument();
+    const expected = current.kind;
+    const engine = current.kind === "synth" ? current.engineName : undefined;
+    void props.session.run((sloop) => {
+      const slot = sloop.track(track + 1);
+      const live = slot.instrument();
+      if (
+        live.kind !== expected ||
+        step >= slot.get("length") ||
+        (live.kind === "synth" && live.engineName !== engine)
+      )
+        return;
+      const cell = live.step(step);
+      if (next === null) cell.unlock(key);
+      else if (next >= min && next <= max) cell.lock(key, next);
     });
   }
   return (
@@ -71,37 +107,60 @@ function Locks(props: Pick<Props, "session" | "selection">) {
       <label>
         Step lock
         <select
-          value={name()}
-          onChange={(e) => setTarget(targets[e.currentTarget.selectedIndex])}
+          value={target().key}
+          onChange={(e) => setKey(e.currentTarget.value)}
         >
-          {targets.slice(0, drums() ? 1 : targets.length).map((key) => (
-            <option value={key}>
-              {title(key)}
-              {read(key) !== undefined ? " •" : ""}
-            </option>
-          ))}
+          <For each={targets()}>
+            {({ key, label }) => (
+              <option value={key} selected={target().key === key}>
+                {label}
+                {locks()[key] !== undefined ? " •" : ""}
+              </option>
+            )}
+          </For>
         </select>
       </label>
       <Slider
         name="Lock value"
-        min={name() === "pan" ? -64 : 0}
-        max={name() === "pan" ? 63 : 127}
-        value={read(name()) ?? base()}
+        min={target().min}
+        max={target().max}
+        value={value() ?? base()}
         change={write}
       />
-      <button onClick={() => write(read(name()) === undefined ? base() : null)}>
-        {read(name()) === undefined ? "Add lock" : "Remove lock"}
+      <button onClick={() => write(value() === undefined ? base() : null)}>
+        {value() === undefined ? "Add lock" : "Remove lock"}
       </button>
+      <p class={styles.hint}>
+        Locks apply for this step even on rests, without replacing the sound's
+        assigned values.
+      </p>
     </div>
   );
 }
 
-function TrackEditor(props: Pick<Props, "session" | "selection">) {
+function TrackEditor(props: CellProps) {
   const index = () => props.selection.track;
   const settings = createMemo(() => props.session.settings(index()));
   function configure(change: Partial<TrackSettings>) {
     const i = index();
-    void props.session.run((s) => part(s, i).configure(change));
+    void props.session.run((s) => s.track(i + 1).set(change));
+  }
+  function clear() {
+    const i = index();
+    const kind = props.session
+      .score()
+      .track(i + 1)
+      .instrument().kind;
+    if (
+      !window.confirm(
+        `Clear all events and locks on track ${i + 1}, including hidden steps?`,
+      )
+    )
+      return;
+    void props.session.run((s) => {
+      const slot = s.track(i + 1);
+      if (slot.instrument().kind === kind) slot.clear();
+    });
   }
   return (
     <div class={styles.fields}>
@@ -111,7 +170,7 @@ function TrackEditor(props: Pick<Props, "session" | "selection">) {
           value={settings().length}
           onChange={(e) => configure({ length: Number(e.currentTarget.value) })}
         >
-          {Array.from({ length: 64 }, (_, i) => (
+          {Array.from({ length: 128 }, (_, i) => (
             <option value={i + 1}>
               {i + 1} {i ? "steps" : "step"}
             </option>
@@ -139,22 +198,35 @@ function TrackEditor(props: Pick<Props, "session" | "selection">) {
         change={(swing) => configure({ swing })}
       />
       <Slider
+        name="Level"
+        min={0}
+        max={127}
+        value={settings().level}
+        change={(level) => configure({ level })}
+      />
+      <Slider
         name="Pan"
         min={-64}
         max={63}
         value={settings().pan}
         change={(pan) => configure({ pan })}
       />
-      <button
-        class={styles.clear}
-        onClick={() => {
-          const i = index();
-          if (window.confirm("Clear all steps and locks on this track?"))
-            void props.session.run((s) => part(s, i).clear());
-        }}
-      >
-        <Icon name="trash" />
-        Clear track
+      {sends.map((key) => (
+        <Slider
+          name={`${title(key)} send`}
+          min={0}
+          max={127}
+          value={settings().sends[key]}
+          change={(value) => {
+            const i = index();
+            void props.session.run((s) =>
+              s.track(i + 1).set("sends", { [key]: value }),
+            );
+          }}
+        />
+      ))}
+      <button class={styles.clear} onClick={clear}>
+        <Icon name="trash" /> Clear track
       </button>
     </div>
   );
@@ -163,21 +235,20 @@ function TrackEditor(props: Pick<Props, "session" | "selection">) {
 export function Editor(props: Props) {
   const [locks, setLocks] = createSignal(false);
   const track = () => props.selection.track;
+  const instrument = () =>
+    props.session
+      .score()
+      .track(track() + 1)
+      .instrument();
+  const drums = () => instrument().kind === "drums";
   const isStep = () => props.tab === "Step";
-  const hasLock = () => {
-    const s = props.session.current();
-    const { track, step } = props.selection;
-    if (!s) return false;
-    if (track === drumIndex)
-      return s.drums.step(step).getLock("pan") !== undefined;
-    const cell = s.track(track + 1).step(step);
-    return targets.some((key) => cell.getLock(key) !== undefined);
-  };
+  const cell = () => instrument().step(props.selection.step);
+  const hasLock = () => Object.keys(cell().locks).length > 0;
   return (
     <section class={styles.panel} data-track={track()} aria-label="Editor">
       <header>
         <strong>
-          <Icon name={trackIcons[track()]} size={19} />
+          <Icon name={drums() ? "drum" : trackIcons[track()]} size={19} />
           Track {numberLabel(track() + 1)}
         </strong>
         <nav>
@@ -197,7 +268,7 @@ export function Editor(props: Props) {
           <button
             class={styles.lock}
             aria-expanded={locks() ? "true" : "false"}
-            data-locked={hasLock()}
+            data-locked={hasLock() ? "" : undefined}
             onClick={() => setLocks((v) => !v)}
           >
             <Icon name="lock" />
@@ -207,20 +278,18 @@ export function Editor(props: Props) {
       </header>
       <Show when={isStep()}>
         <div class={styles.fields}>
-          <Show
-            when={track() === drumIndex}
-            fallback={
-              <SynthEditor
-                session={props.session}
-                selection={props.selection}
-              />
-            }
+          <StepEditor
+            session={props.session}
+            selection={props.selection}
+            select={props.select}
+          />
+          <button
+            class={styles.clear}
+            onClick={props.clear}
+            disabled={!cell().read(props.selection.midi)}
           >
-            <DrumEditor session={props.session} selection={props.selection} />
-          </Show>
-          <button class={styles.clear} onClick={props.clear}>
             <Icon name="trash" />
-            {track() === drumIndex ? "Clear hit" : "Clear step"}
+            {drums() ? "Clear hit" : "Clear note"}
           </button>
         </div>
         <Show when={locks()}>
@@ -232,9 +301,6 @@ export function Editor(props: Props) {
       </Show>
       <Show when={props.tab === "Track"}>
         <TrackEditor session={props.session} selection={props.selection} />
-        <Show when={track() !== drumIndex}>
-          <ArpEditor session={props.session} track={track()} />
-        </Show>
       </Show>
     </section>
   );

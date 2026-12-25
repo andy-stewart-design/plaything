@@ -5,11 +5,11 @@ import styles from "./Transport.module.css";
 
 export function Transport(props: { session: Session; reset: () => void }) {
   const session = props.session;
-  const bpm = () => session.score().bpm();
+  const bpm = () => session.score().get().bpm;
 
   function adjust(delta: number) {
     void session.run((s) =>
-      s.bpm(Math.max(40, Math.min(240, s.bpm() + delta))),
+      s.set("bpm", Math.max(40, Math.min(240, s.get("bpm") + delta))),
     );
   }
 
@@ -17,7 +17,7 @@ export function Transport(props: { session: Session; reset: () => void }) {
     <header class={styles.bar}>
       <h1>
         <Icon name="wave" size={28} />
-        Plaything <span>SLOOP</span>
+        Plaything <span>SLOOP 3</span>
       </h1>
       <div class={styles.transport}>
         <button
@@ -42,10 +42,12 @@ export function Transport(props: { session: Session; reset: () => void }) {
               value={bpm()}
               onChange={(e) => {
                 const input = e.currentTarget;
-                if (!input.value || !input.validity.valid)
+                if (!input.value || !input.validity.valid) {
                   input.value = String(bpm());
+                  return;
+                }
                 const value = input.valueAsNumber;
-                void session.run((s) => s.bpm(value));
+                void session.run((s) => s.set("bpm", value));
               }}
             />{" "}
             BPM
@@ -54,6 +56,36 @@ export function Transport(props: { session: Session; reset: () => void }) {
             <Icon name="plus" />
           </button>
         </div>
+        <div class={`${styles.tempo} ${styles.swing}`}>
+          <label>
+            Swing
+            <input
+              aria-label="Global swing"
+              type="number"
+              min="0"
+              max="100"
+              value={session.score().get().swing}
+              onChange={(event) => {
+                const input = event.currentTarget;
+                if (!input.value || !input.validity.valid) {
+                  input.value = String(session.score().get().swing);
+                  return;
+                }
+                const value = input.valueAsNumber;
+                void session.run((s) => s.set("swing", value));
+              }}
+            />
+            %
+          </label>
+        </div>
+        <button
+          class={styles.fill}
+          aria-pressed={session.current()?.get("fill") ? "true" : "false"}
+          title="Toggle Fill and Not fill conditions during playback"
+          onClick={() => session.run((s) => s.set("fill", !s.get("fill")))}
+        >
+          Fill
+        </button>
       </div>
       <div class={styles.actions}>
         <CpuMeter load={session.cpu()} />
@@ -65,7 +97,7 @@ export function Transport(props: { session: Session; reset: () => void }) {
           <Icon name="reset" />
         </button>
         <button
-          onClick={() => session.current()?.panic()}
+          onClick={session.panic}
           title="Silence all notes (Escape)"
           aria-label="Panic"
         >

@@ -50,6 +50,16 @@
   border: 1px solid var(--line);
   height: 40px;
 }
+.fill {
+  height: 40px;
+}
+.fill[aria-pressed="true"] {
+  background: var(--primary);
+  color: #11221b;
+}
+.swing {
+  padding: 0 10px;
+}
 .tempo button {
   color: var(--muted);
   background: none;

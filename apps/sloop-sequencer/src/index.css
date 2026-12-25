@@ -41,6 +41,18 @@ main {
 [data-track="3"] {
   --accent: #fa8e7e;
 }
+[data-track="4"] {
+  --accent: #89cef7;
+}
+[data-track="5"] {
+  --accent: #f2a7cf;
+}
+[data-track="6"] {
+  --accent: #d4e589;
+}
+[data-track="7"] {
+  --accent: #f7ad8b;
+}
 button,
 input,
 select {

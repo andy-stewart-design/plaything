@@ -24,6 +24,6 @@ drums.hit(38, 90);
 sloop.panic();
 ```
 
-In TypeScript, import `Sloop` from `@plaything/sloop/sloop3` and call `await Sloop.create({ monitorCpu: true })` from a user gesture. The app disposes its instance when leaving the page. The package root and sequencer still use SLOOP 2.
+In TypeScript, import `Sloop` from `@plaything/sloop/sloop3` and call `await Sloop.create({ monitorCpu: true })` from a user gesture. The app disposes its instance when leaving the page. The [sequencer](../sloop-sequencer/README.md) uses the same temporary entry point. The package root still uses SLOOP 2.
 
 The preview assets are built from SLOOP 3 (GPL-3.0-only). See the [firmware license](../../vendor/sloop3-fm1/LICENSE) and [sample credits](../../vendor/sloop3-fm1/assets/CREDITS-SAMPLES.txt) before distributing a build.

@@ -4,7 +4,7 @@
 
 ## Problem
 
-The [current sequencer](004-sequencer-architecture.md) cannot hold C for seven steps and add G on step five with its own release. A tie extends the whole group. Two drum hits on one step can have different velocities but not different timing or conditions. These are limits of the pattern representation, not of the editor.
+The [SLOOP 2 sequencer](004-sequencer-architecture.md) cannot hold C for seven steps and add G on step five with its own release. A tie extends the whole group. Two drum hits on one step can have different velocities but not different timing or conditions. These are limits of the pattern representation, not of the editor.
 
 ## Proposal
 
@@ -12,7 +12,7 @@ Replace SLOOP 2 behind `@plaything/sloop`. Keep [one instrument](001-sloop-as-th
 
 ### Firmware boundary
 
-The [isolated POC revision](https://github.com/andy-stewart-design/sloop3-fm1/tree/c49c4b94cb1934c33ade4a68c4936be85817d72d) is the base of the [SLOOP 3 fork](https://github.com/andy-stewart-design/sloop3-fm1) at `vendor/sloop3-fm1`. The [side-by-side firmware build](../../README.md#sloop-3-firmware-migration-branch) follows [ADR 002](002-firmware-integration.md). The packaged browser host now implements [eight assignable tracks](011-eight-assignable-tracks.md) and a [native Jacquard engine](010-extensible-synthesis-engines.md). The temporary subpath provides a [detached score](../../packages/sloop/README.md#detached-sloop-3-scores) and [live playback](../../packages/sloop/README.md#live-sloop-3-playback) with immediate and next-bar replacement. The sound-check app uses this subpath; the root entry point and sequencer app, including its scratchpad, still use SLOOP 2. This ADR remains proposed pending the sequencer migration.
+The [isolated POC revision](https://github.com/andy-stewart-design/sloop3-fm1/tree/c49c4b94cb1934c33ade4a68c4936be85817d72d) is the base of the [SLOOP 3 fork](https://github.com/andy-stewart-design/sloop3-fm1) at `vendor/sloop3-fm1`. The [side-by-side firmware build](../../README.md#sloop-3-firmware-migration-branch) follows [ADR 002](002-firmware-integration.md). The packaged browser host now implements [eight assignable tracks](011-eight-assignable-tracks.md) and a [native Jacquard engine](010-extensible-synthesis-engines.md). The temporary subpath provides a [detached score](../../packages/sloop/README.md#detached-sloop-3-scores) and [live playback](../../packages/sloop/README.md#live-sloop-3-playback) with immediate and next-bar replacement. Both apps use this subpath, including the sequencer scratchpad. The package root remains SLOOP 2. This ADR remains proposed until both apps are verified and Andy agrees to retire SLOOP 2.
 
 The fork owns the browser host, WASM build and worklet. Plaything owns catalog export, musical validation and asset sync. Pin the published browser-port commit and ship its matching WASM, worklet, catalog and required sample credits. Neither sibling checkout is a build dependency. Keep the SLOOP 2 pin and assets usable until the replacement passes both demos; don't ship a runtime engine selector.
 
@@ -44,7 +44,7 @@ A temporary WASM experiment checked which score supplied the downbeat at every i
 
 - Verify immediate edits and complete score readback without a UI. Include grouped writes, both orders of preset and send edits, fractional timing, and invalidating old instrument handles on a role change.
 - Keep coverage for the packaged bar-replacement path, including independent loops, held releases, tempo and division changes, kind changes and queue cancellation. Check these behaviours again when wiring up the apps.
-- The sound-check app is already on the temporary SLOOP 3 API. When porting the sequencer, verify preset names and controls, kit audition without changing the sequence, mixer units, swing, ratchets, slide, accent and lock targets including rests. The POC's gain, meters and catalog are useful references, not evidence of SLOOP 2 parameter or waveform parity.
+- Both apps are on the temporary SLOOP 3 API. In the sequencer, check preset names and controls, kit audition without changing the sequence, mixer units, swing, ratchets, slide, accent and lock targets including rests. The [sequencer checks](../../apps/sloop-sequencer/README.md#verification) include detached scratchpad tests, not browser audition. The POC's gain, meters and catalog are useful references, not evidence of SLOOP 2 parameter or waveform parity.
 - Preserve saved JavaScript as text; never auto-run or silently rewrite it. Update examples to use durations instead of ties. Give an actionable evaluation error for unsupported calls. Defer sequenced arp and strum until the core port works; do not treat keyboard effects as equivalent.
 
 ## Alternatives and when to revisit

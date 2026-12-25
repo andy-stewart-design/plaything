@@ -4,7 +4,7 @@ Plaything is a programmable music environment for the browser. See the [architec
 
 ## SLOOP browser firmware
 
-Both demos import `Sloop` from `@plaything/sloop`. The package includes the WASM, AudioWorklet and factory sound catalog. Normal app builds don't need the firmware checkout or compiler.
+The `@plaything/sloop` root entry point still supplies SLOOP 2. Both demos use the temporary SLOOP 3 subpath. The package includes the WASM, AudioWorklet and factory sound catalog. Normal app builds don't need the firmware checkout or compiler.
 
 To rebuild them, install Python 3, a native C compiler (`clang` by default, override with `CC`) and Emscripten (`brew install emscripten` on macOS). From the repository root:
 
@@ -20,7 +20,7 @@ When updating the pin, push the firmware commit to the fork first, then commit t
 
 ### SLOOP 3 firmware (migration branch)
 
-The SLOOP 2 commands above still supply the sequencer demo. The [SLOOP 3 fork](https://github.com/andy-stewart-design/sloop3-fm1) has a separate [browser host and worklet](vendor/sloop3-fm1/browser/README.md). To refresh the SLOOP 3 assets from an initialized fork, use Node 24, Python 3, clang and Emscripten (override compilers with `CC` and `EMCC`):
+The SLOOP 2 commands above still supply the package root. The [SLOOP 3 fork](https://github.com/andy-stewart-design/sloop3-fm1) has a separate [browser host and worklet](vendor/sloop3-fm1/browser/README.md). To refresh the SLOOP 3 assets from an initialized fork, use Node 24, Python 3, clang and Emscripten (override compilers with `CC` and `EMCC`):
 
 ```sh
 git submodule update --init vendor/sloop3-fm1  # fresh checkout only
@@ -33,7 +33,7 @@ pnpm firmware:sloop3:test
 - **Sync** runs [Plaything’s native catalog exporter](scripts/export-sloop3-presets.c) against the same checkout. It writes the WASM, standalone worklet, `factory.json`, licenses, Loom attribution and sample credits together under [packages/sloop/assets/sloop3/](packages/sloop/assets/sloop3/). The catalog preserves the original 157 synth presets, 37 kits and ANALOG/INIT reference, adds 14 Jacquard presets (195–208), and includes default sends and Jacquard modulation routes. No sibling checkout is required.
 - **Test** checks those files against the build and a fresh export without overwriting them, compares native and WASM audio, checks Jacquard modulation, filters and sends, and exercises the packaged processor under Node. After changing C or samples, rebuild before syncing. A worklet-only change needs sync and test.
 
-Edit the source, not the copies in the package. Commit and push the browser port in the **fork first**. Then commit the new submodule pin, scripts and matching assets in **Plaything**. Provide corresponding source with distributed builds and retain the GPL and MPL texts, Loom notice and sample credits. The [live SLOOP 3 player](packages/sloop/README.md#live-sloop-3-playback) is available at `@plaything/sloop/sloop3`. The sound check uses this entry point. The sequencer still uses the SLOOP 2 package root; see [ADR 009](docs/decisions/009-sloop-3-migration.md).
+Edit the source, not the copies in the package. Commit and push the browser port in the **fork first**. Then commit the new submodule pin, scripts and matching assets in **Plaything**. Provide corresponding source with distributed builds and retain the GPL and MPL texts, Loom notice and sample credits. The [live SLOOP 3 player](packages/sloop/README.md#live-sloop-3-playback) is available at `@plaything/sloop/sloop3`. Both the sound check and the sequencer (including its scratchpad) use this entry point. Retirement of the SLOOP 2 root is still open; see [ADR 009](docs/decisions/009-sloop-3-migration.md).
 
 ## What's inside?
 
@@ -42,7 +42,7 @@ This Turborepo includes the following packages/apps:
 ### Apps and Packages
 
 - `sloop-poc`: the [sound check demo](apps/sloop-poc/README.md) built with [Vite](https://vite.dev/)
-- `sloop-sequencer`: the [four-track sequencer demo](apps/sloop-sequencer/README.md)
+- `sloop-sequencer`: the [eight-slot sequencer demo](apps/sloop-sequencer/README.md)
 - `@plaything/sloop`: [browser audio API](packages/sloop/README.md) and firmware assets in `packages/sloop`
 - `@repo/typescript-config`: `tsconfig.json`s used throughout the monorepo
 

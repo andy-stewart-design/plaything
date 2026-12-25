@@ -1,6 +1,6 @@
 # @plaything/sloop
 
-The root import still supplies SLOOP 2 to both apps. During migration,
+The root import still supplies SLOOP 2. During migration,
 [`@plaything/sloop/sloop3`](#detached-sloop-3-scores) exposes the new
 score model and [live player](#live-sloop-3-playback) separately.
 
@@ -178,8 +178,8 @@ audio with the packaged worklet and WASM.
 This temporary entry point exports `Score`, `Sloop`, the `engines`, `kits`,
 `pads` and `divisions` catalogs, and the associated TypeScript types.
 Creating a score doesn't fetch WASM or start audio. Don't pass these
-scores to the SLOOP 2 player. The sound-check app uses this entry point; the
-sequencer and scratchpad still use the SLOOP 2 root entry point.
+scores to the SLOOP 2 player. Both the sound check and the sequencer,
+including its scratchpad, use this temporary entry point.
 
 ```ts
 import { Score } from "@plaything/sloop/sloop3";

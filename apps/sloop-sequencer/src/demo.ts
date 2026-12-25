@@ -1,39 +1,34 @@
-import { Score } from "@plaything/sloop";
+import { Score } from "@plaything/sloop/sloop3";
 
-export const drumIndex = 3;
-export const defaultPitches = [36, 60, 72];
 export const storageKey = "plaything.scratchpad";
 
-export const demoCode = `sloop.bpm(116)
+export const demoCode = `sloop.set("bpm", 116)
 
-const bass = sloop.track(1)
-bass.engine("analog")
-bass.preset("Acid 303")
-bass.configure({ level: 86 })
+const bassTrack = sloop.track(1)
+const bass = bassTrack.instrument("synth")
+bass.engine("analog", "Acid 303")
+bassTrack.set({ level: 86 })
 bass.step(0).note(36)
 bass.step(2).note(36)
 bass.step(3).note(43)
 bass.step(6).note(46)
-bass.step(8).note(41)
-bass.step(9).tie()
+bass.step(8).note(41, { duration: 2 })
 bass.step(11).note(39)
 bass.step(14).note(43)
 
-const keys = sloop.track(2)
-keys.engine("digital")
-keys.preset("Rhodes")
-keys.configure({ level: 72 })
-keys.step(1).note([55, 58, 63])
-keys.step(2).tie()
+const keysTrack = sloop.track(2)
+const keys = keysTrack.instrument("synth")
+keys.engine("digital", "Rhodes")
+keysTrack.set({ level: 72 })
+keys.step(1).note([55, 58, 63], { duration: 2 })
 keys.step(5).note([55, 58, 63])
-keys.step(9).note([56, 60, 63])
-keys.step(10).tie()
+keys.step(9).note([56, 60, 63], { duration: 2 })
 keys.step(13).note([56, 60, 63])
 
-const lead = sloop.track(3)
-lead.engine("phase")
-lead.preset("Reso Pluck")
-lead.configure({ level: 61 })
+const leadTrack = sloop.track(3)
+const lead = leadTrack.instrument("synth")
+lead.engine("phase", "Reso Pluck")
+leadTrack.set({ level: 61 })
 lead.step(0).note(72)
 lead.step(4).note(79)
 lead.step(7).note(75)
@@ -41,9 +36,10 @@ lead.step(10).note(77)
 lead.step(12).note(72)
 lead.step(15).note(70)
 
-const drums = sloop.drums
+const drumTrack = sloop.track(4)
+const drums = drumTrack.instrument("drums")
 drums.kit("909")
-drums.configure({ level: 82 })
+drumTrack.set({ level: 82 })
 
 function lane(note, steps, velocity = 100) {
   for (const i of steps) drums.step(i).hit(note, { velocity })
@@ -61,9 +57,19 @@ export function evaluate(
   log: (...args: unknown[]) => void = console.log,
 ) {
   const score = new Score();
-  new Function("sloop", "console", '"use strict";\n' + source)(score, {
-    ...console,
-    log,
-  });
+  try {
+    new Function("sloop", "console", '"use strict";\n' + source)(score, {
+      ...console,
+      log,
+    });
+  } catch (error) {
+    if (error instanceof TypeError) {
+      throw new Error(
+        `${error.message}. Scratchpad uses the SLOOP 3 Score API: use sloop.set("bpm", value), track.set(...) instead of configure(), and track.instrument() for synth or drum operations. Assign drums with track.instrument("drums"). Replace tie() with note duration; transport, sequenced arp and strum are not available here.`,
+        { cause: error },
+      );
+    }
+    throw error;
+  }
   return score;
 }

@@ -1,6 +1,6 @@
 # The imperative instrument API
 
-**Detached editing, live playback, articulation and next-bar replacement are implemented.** Use the temporary [SLOOP 3 entry point](../packages/sloop/README.md#live-sloop-3-playback). The sound-check app uses this entry point. The root import and sequencer app (including the scratchpad) still use SLOOP 2.
+**Detached editing, live playback, articulation and next-bar replacement are implemented.** Use the temporary [SLOOP 3 entry point](../packages/sloop/README.md#live-sloop-3-playback). Both apps, including the sequencer scratchpad, use this entry point. The root import still uses SLOOP 2.
 
 `@plaything/sloop` lets callers **edit, inspect and play** an instrument. A slider can change one control. A scratchpad can prepare a complete score. Both use the same editing operations. The apps are proofs of concept for a code-first instrument, not the source of its API policy. How to generate music or express it in Fluid is a [separate concern](decisions/003-typescript-api-boundary.md).
 
@@ -31,7 +31,7 @@ const drums = score.track(8).instrument("drums");
 drums.kit("909");
 ```
 
-- A **Score** has no audio or transport. It starts with default sounds, empty patterns and a mixer, not the previous performance. The existing scratchpad still evaluates against a fresh SLOOP 2 score bound to `sloop`. Loading saved text never evaluates it.
+- A **Score** has no audio or transport. It starts with default sounds, empty patterns and a mixer, not the previous performance. Each explicit Run in the sequencer evaluates against a fresh SLOOP 3 `Score` bound to `sloop`. Loading saved text never evaluates it.
 - A **Sloop** has the same editing interface plus audio, live input, transport and monitoring. Its live instrument handles add audition commands. A score's handles don't have those methods.
 - A **track** is a stable slot, numbered 1–8. It owns the clock, pattern, mixer and sends. Slots 1–7 start on ANALOG/INIT; slot 8 starts on the 808 kit. These are also the defaults on a change of kind. Any slot can change kind. `score.replace(other)` copies another score without replacing the track handles.
 - An **instrument** exposes the sound controls and event operations appropriate to its kind. Synth steps have `note`, not `hit`; drum steps have `hit`, not `note`. TypeScript can catch those mistakes before playback.
@@ -158,6 +158,8 @@ step.unlock("pan");
 | `accent`  | `note` and `hit` options                                                  | Boolean, default `false`. Forces full velocity on the first attack. Repeats taper from the original stored velocity.                                                                                  |
 | `slide`   | `note` options only                                                       | Boolean, default `false`. Outgoing intent toward an actual subsequent trigger using an eligible sounding sequenced mono voice. A live key, skipped note, or inferred preceding event is not a source. |
 
+A track can have **384 ratchet chains waiting to finish**, independently of its 128 authored events. Very dense successive edits or score replacements can exhaust that pool. Existing chains keep their repeats. A new ratcheted event still plays its first attack, but skips its repeats if no slot is free.
+
 The host latches slide overlap on the launching grid, taking nudge and swing into account. That overlap sets a deadline, not a promised destination: only an actual incoming trigger before release can consume the intent. These options patch per event, just like velocity. For replacement semantics see [ADR 013](decisions/013-preserve-sounding-gestures.md).
 
 ## 4. Mixer, playback and score replacement
@@ -227,4 +229,4 @@ next.track(3).set({ sends: { delay: 64 } }); // applied snapshot still has 12
 
 - **Detached model:** 90 BPM, 16 sixteenths, swing 0, level 89 (0–127), pan 0 (−64…63), unmuted, sends 0–127. The live adapter translates mixer units at the package boundary and applies the [native timing limits](decisions/009-sloop-3-migration.md#editing-a-score).
 - **Modulation:** the [browser firmware](decisions/012-modulation-as-parameter-values.md#firmware-implications) supports phase, all clock/rate combinations and per-note restart on the five Jacquard targets. The live adapter sends the assigned descriptions, not modulation samples.
-- **App compatibility:** the sound check uses SLOOP 3. Verify articulation, locks and alternate-kit audition in the sequencer port; exposed controls do not imply SLOOP 2 parity. Use durations instead of ties. Defer sequenced arp and strum. Preserve saved code as text and report unsupported calls; don't silently rewrite or run it.
+- **App compatibility:** the [sequencer](../apps/sloop-sequencer/README.md) edits individual pitches and pads and exposes articulation and step locks. Pad audition is separate from editing the score. Exposed controls do not imply SLOOP 2 parity. Use durations instead of ties; sequenced arp and strum are deferred. Saved scratchpad text is not silently rewritten or run.

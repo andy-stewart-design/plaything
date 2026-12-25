@@ -1,12 +1,25 @@
+import { pads } from "@plaything/sloop/sloop3";
 import { createMemo, createSignal, lazy, onSettled, Show } from "solid-js";
 import { Editor } from "./components/Editor";
 import { Sequence } from "./components/Sequence";
 import { Transport } from "./components/Transport";
-import { drumIndex, storageKey } from "./demo";
-import { initialSelection, type Selection, type Tab } from "./selection";
+import { storageKey } from "./demo";
+import {
+  defaultPitch,
+  initialSelection,
+  trackIndices,
+  type Selection,
+  type Tab,
+} from "./selection";
 import { createSession } from "./session";
 
 const Scratchpad = lazy(() => import("./components/Scratchpad"));
+
+type NormalizedSelection = {
+  request: Selection;
+  kind: "synth" | "drums";
+  cell: Selection;
+};
 
 export default function App() {
   const [editorKey, setEditorKey] = createSignal(1);
@@ -14,28 +27,75 @@ export default function App() {
   const [selected, setSelection] = createSignal(initialSelection);
   const [tab, setTab] = createSignal<Tab>("Step");
   const lengths = createMemo(() =>
-    [0, 1, 2, 3].map((i) => session.settings(i).length),
+    trackIndices.map((index) => session.settings(index).length),
   );
-  const selection = createMemo(() => {
-    const cell = selected();
-    return { ...cell, step: Math.min(cell.step, lengths()[cell.track] - 1) };
+  const normalized = createMemo<NormalizedSelection>((previous) => {
+    const request = selected();
+    // Keep the last clamped step and selected event after edits and swaps.
+    const sameRequest = previous?.request === request;
+    const { track, step, midi } = sameRequest ? previous.cell : request;
+    const slot = session.score().track(track + 1);
+    const instrument = slot.instrument();
+    const { kind } = instrument;
+    const nextStep = Math.min(step, slot.get("length") - 1);
+    const changedKind = sameRequest && previous.kind !== kind;
+    let nextMidi: number;
+    if (kind === "drums") {
+      nextMidi =
+        !changedKind && pads.some(([note]) => note === midi) ? midi : 36;
+    } else {
+      const notes = instrument.step(nextStep).read();
+      const preferred =
+        !changedKind && Number.isInteger(midi) && midi >= 0 && midi <= 127
+          ? midi
+          : defaultPitch(track);
+      nextMidi = notes.some((note) => note.midi === preferred)
+        ? preferred
+        : (notes[0]?.midi ?? preferred);
+    }
+    if (
+      sameRequest &&
+      previous.kind === kind &&
+      nextStep === step &&
+      nextMidi === midi
+    )
+      return previous;
+    return { request, kind, cell: { track, step: nextStep, midi: nextMidi } };
   });
+  const selection = () => normalized().cell;
   const offset = () => Math.floor(selection().step / 16) * 16;
+
+  function move(track: number, step: number) {
+    const current = selection();
+    const midi =
+      track === current.track
+        ? current.midi
+        : session
+              .score()
+              .track(track + 1)
+              .instrument().kind === "drums"
+          ? 36
+          : defaultPitch(track);
+    setSelection({ track, step, midi });
+  }
 
   function changePage(delta: number) {
     const step = offset() + 16 * delta;
+    if (step < 0) return;
     const current = selection();
     // The next page may only be used by one of the longer tracks.
     const track =
       lengths()[current.track] > step
         ? current.track
         : lengths().findIndex((length) => length > step);
-    if (track >= 0 && step >= 0) setSelection({ ...current, track, step });
+    if (track >= 0) move(track, step);
   }
 
   function open(tab: Tab) {
-    if (tab === "Sound") void session.run(() => setTab(tab));
-    else setTab(tab);
+    setTab(tab);
+    // The Sound tab is an audition surface; unlock audio from its opener.
+    if (tab === "Sound" && !session.current() && !session.loading())
+      void session.run(() => {});
   }
 
   function select(next: Selection) {
@@ -44,39 +104,65 @@ export default function App() {
   }
 
   function clear() {
-    const { track, step, pad } = selection();
-    void session.run((s) => {
-      if (track === drumIndex) s.drums.step(step).remove(pad);
-      else
-        s.track(track + 1)
-          .step(step)
-          .clear();
+    const { cell, kind } = normalized();
+    const { track, step, midi } = cell;
+    const instrument = session
+      .score()
+      .track(track + 1)
+      .instrument();
+    if (!instrument.step(step).read(midi)) return;
+    void session.run((sloop) => {
+      const slot = sloop.track(track + 1);
+      const live = slot.instrument();
+      if (live.kind === kind && step < slot.get("length"))
+        live.step(step).remove(midi);
     });
   }
 
   function reset() {
+    if (session.loading()) return;
     if (
       !window.confirm(
         "Clear the sequencer and replace your saved code with the demo?",
       )
     )
       return;
-    session.reset();
-    localStorage.removeItem(storageKey);
+    try {
+      localStorage.removeItem(storageKey);
+    } catch {
+      session.report("Could not remove the saved scratchpad code.");
+      return;
+    }
+    if (!session.reset()) return;
     // Remount CodeMirror with the demo text and a fresh undo history.
     setEditorKey((key) => key + 1);
-    select(initialSelection);
+    select({ ...initialSelection });
   }
 
   onSettled(() => {
     function shortcut(event: KeyboardEvent) {
-      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey)
-        return;
-      if (event.key === "Escape") session.current()?.panic();
       if (
-        event.target instanceof HTMLElement &&
-        (event.target.isContentEditable ||
-          event.target.matches("input,select,textarea"))
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.repeat ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey
+      )
+        return;
+      if (event.key === "Escape") {
+        session.panic();
+        return;
+      }
+      if (
+        event
+          .composedPath()
+          .some(
+            (target) =>
+              target instanceof HTMLElement &&
+              (target.isContentEditable ||
+                target.matches("input,select,textarea,.cm-editor")),
+          )
       )
         return;
       if (
@@ -84,9 +170,12 @@ export default function App() {
         !(event.target instanceof HTMLButtonElement)
       ) {
         event.preventDefault();
-        void session.toggle();
+        if (!session.loading()) void session.toggle();
       }
-      if (event.key === "Delete" && tab() === "Step") clear();
+      if (event.key === "Delete" && tab() === "Step") {
+        event.preventDefault();
+        clear();
+      }
     }
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
@@ -107,13 +196,14 @@ export default function App() {
         maxLength={Math.max(...lengths())}
         page={changePage}
         openSound={(track) => {
-          setSelection({ ...selection(), track });
+          if (track !== selection().track) move(track, selection().step);
           open("Sound");
         }}
       />
       <Editor
         session={session}
         selection={selection()}
+        select={select}
         tab={tab()}
         open={open}
         clear={clear}

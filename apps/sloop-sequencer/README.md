@@ -1,62 +1,33 @@
-# SLOOP sequencer
+# SLOOP 3 sequencer
 
-Solid 2 demo for [@plaything/sloop](../../packages/sloop/README.md). Use localhost
-or HTTPS. The sequencer starts empty with default settings. Press **Run**
-to hear the code in the editor. **Play** starts the current grid without
-evaluating the code.
+Solid 2 demo using the temporary [SLOOP 3 API](../../packages/sloop/README.md#live-sloop-3-playback). Use localhost or HTTPS. The grid starts empty. **Run** evaluates the code and applies the resulting score; **Play** starts the current grid without evaluating code.
 
-## Controls
+## Scratchpad
 
-- **Transport:** Play/Stop, tempo (40–240 BPM), and Panic (Escape). Space
-  toggles play when the page, rather than a control, has keyboard focus.
-- **Code:** Run the whole JavaScript scratchpad with Run or Cmd/Ctrl+Enter.
-  Each run gets a fresh, empty `sloop` score. Use `console.log()` to inspect
-  it. Omitted notes disappear, an empty editor clears the pattern, and grid
-  edits last only until the next score takes effect. Errors leave playback
-  and any queued score alone.
-- **Next bar** queues the latest successful run for the next global 4/4 bar.
-  **Immediate** applies it now. Run while stopped applies and starts playback;
-  stop or Panic applies a waiting score without playing it. Keep transport
-  calls like `sloop.play()` out of the editor.
-- Use trusted, synchronous JavaScript only: it runs directly in the page.
-  Reloading restores saved text from this browser without running it.
-- **Reset** stops playback, clears the grid and queued score, restores default
-  settings and replaces saved text with the demo code without running it.
-- **CPU:** The transport shows combined audio render load, not system CPU.
-  Average and peak update about four times per second. An ≈ marks a peak
-  measured over ~50 ms rather than a single audio block. Overruns count
-  blocks over budget since audio started, not confirmed dropouts.
-- **Synths:** Click an empty cell to add a note, or an existing one to edit.
-  Right-click to clear. In Step, use + for a chord of up to four notes. A
-  trailing + in the grid means a chord; a dash means a tie. Ties extend the
-  preceding group, not individual pitches.
-- **Drums:** Click a pad name to audition it. Click a cell to toggle one
-  hit. Right-click or Shift-click to select it without toggling. Expand
-  the pad list for all 16 lanes. The bars above the pads summarize each step.
-- **Step:** Edit pitch, velocity, ratchets, articulation and parameter locks.
-  Delete clears the selected synth step or individual drum hit. Drum locks
-  apply to the entire step, not one lane.
-- **Sound:** Click a track name to select an engine and preset, shape the
-  sound or switch drum kits.
-- **Track:** Set loop length, division, swing and pan, or clear a pattern.
-  Use the arrows below the grid for lengths over 16. Shortening a loop
-  preserves hidden steps. Each row has a level slider and **M** for mute.
+- **Run** (Cmd/Ctrl+Enter) evaluates the whole editor as trusted, synchronous JavaScript directly in the page. Each run gets a fresh detached `Score` bound to `sloop`. Use `console.log()` to inspect it; leave transport and audition calls out of the editor.
+- **Next bar** (the default) queues the latest successful run at the next global 4/4 downbeat while playing. **Immediate** applies it now and cancels any queued score. Run while stopped applies and starts playback; Stop and Panic apply a waiting score without restarting. Evaluation errors leave the active and queued scores alone.
+- The score replaces the whole composition: omitted events disappear, an empty editor produces a default empty score, and live grid edits last until the next replacement takes effect.
+- The browser saves editor text under `plaything.scratchpad`, not the live grid. Reloading restores text without evaluating or rewriting it. If browser storage is unavailable, the editor warns you and still works in memory. For old code, use `sloop.set("bpm", value)` and `track.set(...)` instead of `bpm(...)` and `configure(...)`. Use `track.instrument()` to get the instrument or `track.instrument("drums")` to assign a kit slot. Replace ties with note durations. Unsupported legacy calls report migration guidance; sequenced arp and strum are deferred. See the [instrument API](../../docs/instrument-api.md).
+- **Reset** asks before clearing the grid and queued score, silencing playback and restoring defaults and the demo text without running it.
 
-- **Arpeggiator:** On a synth's Track tab, try Division **1/4** and Arp mode
-  **Up** at **1/16**. A chord now plays four pulses per step. A tie keeps the
-  pattern moving and a rest releases the chord. See the
-  [scratchpad example](../../packages/sloop/README.md#sequenced-arpeggiator).
+## Grid and transport
 
-On narrow screens, scroll the grid horizontally to reach later steps and
-the mixer. Track names stay in place.
+- **Transport:** Play/Stop, tempo (40–240 BPM), global swing, Fill and Panic (Escape). Fill toggles the live `fill`/`notFill` condition; it persists across score replacements. Space toggles playback outside editing fields when not activating a button. The CPU display reports audio render-budget usage, not system CPU or confirmed dropouts.
+- **Tracks:** Any of the eight slots can be a synth or kit. Click a track name to open **Sound** and choose its instrument, engine and preset, or kit. Changing instrument kind asks for confirmation and clears that slot's events and locks, including hidden steps.
+- **Synths:** Click an empty cell to add a note or a populated cell to edit it. Shift-click selects without adding. A trailing `+` indicates multiple pitches. Use **Step** to select or add a pitch; right-click removes one displayed pitch, not the whole chord.
+- **Drums:** Select a kit row's step to show its pads. Click a pad name to audition without writing a hit. Click a pad cell to toggle a hit, or Shift-click or right-click to select without toggling. **All pads** expands the lane list.
+- **Step:** Edit one pitch or pad at a time: velocity, nudge, condition, ratchet and accent, plus duration and outgoing slide for synth notes. Duration and nudge are measured in local steps. **Delete** in the Step tab removes the selected event without removing locks. **Locks** act on the whole step, even on rests. See [ADR 013](../../docs/decisions/013-preserve-sounding-gestures.md) for what survives an edit or swap while sounding.
+- **Track:** Set loop length (1–128), division, swing, mixer levels and sends. Each row has a level slider and mute. Page through steps in groups of 16. Shortening a loop hides later events and locks; **Clear track** asks before removing them all, including hidden steps.
 
-## Code
+## Verification
 
-- `src/demo.ts` contains the example text and the evaluator used by Run.
-- `src/session.ts` connects the firmware API to Solid, with separate signals for
-  edits and transport. Playback timing stays in the firmware.
-- `src/App.tsx` owns selection and navigation. Components and their CSS Modules
-  are in `src/components/`.
+From the repository root (no server needed):
 
-From the repo root, run `pnpm --filter sloop-sequencer check`,
-`pnpm --filter sloop-sequencer lint` and `pnpm --filter sloop-sequencer build`.
+```sh
+fnm exec --using=24 pnpm --filter sloop-sequencer exec node --test test/scratchpad.test.ts
+fnm exec --using=24 pnpm --filter sloop-sequencer check
+fnm exec --using=24 pnpm --filter sloop-sequencer lint
+fnm exec --using=24 pnpm --filter sloop-sequencer build
+```
+
+The scratchpad tests cover the migrated example, fresh-score evaluation and logging, and migration errors. They don't exercise browser playback or storage.

@@ -1,9 +1,8 @@
-import { createMemo, createSignal } from "solid-js";
-import { pads, type DrumHit, type SynthStep } from "@plaything/sloop";
-import { drumIndex, defaultPitches } from "../demo";
+import { createMemo, createSignal, Show } from "solid-js";
+import { pads, type TrackEvent } from "@plaything/sloop/sloop3";
 import { noteName, numberLabel, title } from "../notes";
-import { part, type Session } from "../session";
-import type { Selection } from "../selection";
+import type { Session } from "../session";
+import { defaultPitch, trackIndices, type Selection } from "../selection";
 import { Icon, trackIcons } from "./Icon";
 import styles from "./Sequence.module.css";
 
@@ -11,14 +10,22 @@ const columns = Array.from({ length: 16 }, (_, i) => i);
 const lanes = [36, 38, 39, 42, 46, 37];
 const orderedPads = [...pads].sort(
   ([a], [b]) =>
-    (lanes.includes(a) ? lanes.indexOf(a) : 16) -
-    (lanes.includes(b) ? lanes.indexOf(b) : 16),
+    (lanes.includes(a) ? lanes.indexOf(a) : pads.length) -
+    (lanes.includes(b) ? lanes.indexOf(b) : pads.length),
 );
 
-function label(value: SynthStep) {
-  if (value.type === "tie") return "—";
-  if (value.type === "rest") return "";
-  return noteName(value.notes[0]) + (value.notes.length > 1 ? "+" : "");
+function eventDetails(event: Omit<TrackEvent, "step">) {
+  return `${event.velocity} velocity${event.ratchet > 1 ? `, ${event.ratchet} triggers` : ""}${event.accent ? ", accent" : ""}`;
+}
+
+function selectWithKeyboard(event: KeyboardEvent, select: () => void) {
+  if (!event.shiftKey || (event.key !== "Enter" && event.key !== " ")) return;
+  event.preventDefault();
+  if (!event.repeat) select();
+}
+
+function lockDetails(count: number) {
+  return count ? `, ${count} ${count === 1 ? "lock" : "locks"}` : "";
 }
 
 type Props = {
@@ -30,37 +37,6 @@ type Props = {
   page: (delta: number) => void;
   maxLength: number;
 };
-
-function Channel(props: {
-  session: Session;
-  index: number;
-  selected: boolean;
-  open: () => void;
-}) {
-  const { session, index } = props;
-  const drums = index === drumIndex;
-  const track = () => session.score().track(index + 1);
-  const name = () =>
-    drums ? session.score().drums.kit() + " Kit" : title(track().presetName);
-  return (
-    <button
-      class={styles.channel}
-      aria-pressed={props.selected ? "true" : "false"}
-      title="Edit sound"
-      onClick={props.open}
-    >
-      <span class={styles.icon}>
-        <Icon name={trackIcons[index]} size={21} />
-      </span>
-      <span>
-        <strong>{name()}</strong>
-        <small>
-          {numberLabel(index + 1)} / {drums ? "DRUMS" : track().engineName}
-        </small>
-      </span>
-    </button>
-  );
-}
 
 function Mix(props: { session: Session; index: number }) {
   const { session, index } = props;
@@ -76,7 +52,7 @@ function Mix(props: { session: Session; index: number }) {
         title={`Level: ${settings().level}`}
         onInput={(e) => {
           const level = e.currentTarget.valueAsNumber;
-          void session.run((s) => part(s, index).configure({ level }));
+          void session.run((s) => s.track(index + 1).set("level", level));
         }}
       />
       <button
@@ -84,8 +60,8 @@ function Mix(props: { session: Session; index: number }) {
         aria-pressed={settings().mute ? "true" : "false"}
         onClick={() =>
           session.run((s) => {
-            const track = part(s, index);
-            track.configure({ mute: !track.settings().mute });
+            const track = s.track(index + 1);
+            track.set("mute", !track.get("mute"));
           })
         }
       >
@@ -95,98 +71,268 @@ function Mix(props: { session: Session; index: number }) {
   );
 }
 
-function SynthCell(props: {
-  value: SynthStep;
-  name: string;
-  selected: boolean;
-  playing: boolean;
-  disabled: boolean;
-  select: () => void;
-  clear: () => void;
-}) {
-  const value = createMemo(() => props.value);
-  const note = () => {
-    const v = value();
-    return v.type === "note" ? v : undefined;
-  };
+function readPage(session: Session, track: number, offset: number) {
+  const instrument = session
+    .score()
+    .track(track + 1)
+    .instrument();
+  return columns.map((i) => {
+    const cell = instrument.step(offset + i);
+    return { events: cell.read(), lockCount: Object.keys(cell.locks).length };
+  });
+}
+
+function TrackRow(props: Props & { track: number; laneTrack?: number }) {
+  const { session, track } = props;
+  const settings = createMemo(() => session.settings(track));
+  const sound = createMemo(() => {
+    const instrument = session
+      .score()
+      .track(track + 1)
+      .instrument();
+    return instrument.kind === "drums"
+      ? { drums: true, name: `${instrument.kitName} Kit`, engine: "DRUMS" }
+      : {
+          drums: false,
+          name: title(instrument.presetName),
+          engine: instrument.engineName,
+        };
+  });
+  const page = createMemo(() => readPage(session, track, props.offset));
+
   return (
-    <button
-      class={styles.cell}
-      data-on={value().type !== "rest"}
-      data-selected={props.selected}
-      data-playing={props.playing}
-      aria-label={`${props.name}: ${value().type === "tie" ? "tie" : label(value()) || "rest"}`}
-      disabled={props.disabled}
-      onClick={props.select}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        props.clear();
-      }}
+    <div
+      data-track={track}
+      data-muted={settings().mute ? "" : undefined}
+      class={styles.row}
     >
-      {label(value())}
-      {note() && (
-        <span
-          class={styles.velocity}
-          style={{ width: `${(note()?.velocity ?? 0) / 1.6}%` }}
-        />
-      )}
-      {(note()?.ratchet ?? 1) > 1 && <small>×{note()?.ratchet}</small>}
-    </button>
+      <button
+        class={styles.channel}
+        aria-pressed={props.selection.track === track ? "true" : "false"}
+        title={`Edit sound for track ${track + 1}`}
+        onClick={() => props.openSound(track)}
+      >
+        <span class={styles.icon}>
+          <Icon name={sound().drums ? "drum" : trackIcons[track]} size={21} />
+        </span>
+        <span>
+          <strong>{sound().name}</strong>
+          <small>
+            {numberLabel(track + 1)} / {sound().engine}
+            {sound().drums && props.laneTrack === track && " · PADS"}
+          </small>
+        </span>
+      </button>
+      <div class={styles.cells}>
+        {columns.map((i) => {
+          const step = () => props.offset + i;
+          const data = () => page()[i];
+          const selected = () =>
+            props.selection.track === track && props.selection.step === step();
+          const playing = () => session.positions()[track] === step();
+          const event = () =>
+            (selected() &&
+              data().events.find(
+                ({ midi }) => midi === props.selection.midi,
+              )) ||
+            data().events[0];
+          const noteLabel = () => {
+            const current = event();
+            return current
+              ? noteName(current.midi) + (data().events.length > 1 ? "+" : "")
+              : "";
+          };
+          const editSynth = (clear: boolean, selectOnly: boolean) => {
+            const position = step();
+            const current = event();
+            const midi = current?.midi ?? defaultPitch(track);
+            if (!clear) props.select({ track, step: position, midi });
+            if (selectOnly) return;
+            if (clear ? !current : !!current) return;
+            void session.run((s) => {
+              const slot = s.track(track + 1);
+              const instrument = slot.instrument();
+              if (instrument.kind !== "synth" || position >= slot.get("length"))
+                return;
+              const cell = instrument.step(position);
+              if (clear) cell.remove(midi);
+              else if (!cell.read().length) cell.note(midi);
+            });
+          };
+
+          return (
+            <Show
+              when={sound().drums}
+              fallback={
+                <button
+                  class={styles.cell}
+                  data-on={event() ? "" : undefined}
+                  data-selected={selected() ? "" : undefined}
+                  aria-current={selected() ? "true" : undefined}
+                  data-playing={playing() ? "" : undefined}
+                  data-locked={data().lockCount ? "" : undefined}
+                  aria-label={`Synth ${track + 1} step ${step() + 1}: ${
+                    data()
+                      .events.map(({ midi }) => noteName(midi))
+                      .join(", ") || "rest"
+                  }${event() ? `; ${noteLabel()} ${eventDetails(event())}` : ""}${lockDetails(data().lockCount)}`}
+                  title={`${event() ? `${noteLabel()}, ${eventDetails(event())}` : "Rest"}${lockDetails(data().lockCount)}`}
+                  disabled={step() >= settings().length}
+                  onClick={(e) => editSynth(false, e.shiftKey)}
+                  onKeyDown={(e) =>
+                    selectWithKeyboard(e, () => editSynth(false, true))
+                  }
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    editSynth(true, false);
+                  }}
+                >
+                  {noteLabel()}
+                  {event() && (
+                    <span
+                      class={styles.velocity}
+                      style={{ width: `${event().velocity / 1.6}%` }}
+                    />
+                  )}
+                  {(event()?.ratchet ?? 1) > 1 && (
+                    <small>×{event().ratchet}</small>
+                  )}
+                </button>
+              }
+            >
+              <button
+                class={styles.summary}
+                data-selected={selected() ? "" : undefined}
+                aria-current={selected() ? "true" : undefined}
+                data-playing={playing() ? "" : undefined}
+                data-locked={data().lockCount ? "" : undefined}
+                aria-label={`Drum track ${track + 1} step ${step() + 1}: ${data().events.length ? `${data().events.length} hits` : "rest"}${lockDetails(data().lockCount)}`}
+                title={`${data().events.length ? `${data().events.length} hits` : "Rest"}${lockDetails(data().lockCount)}`}
+                disabled={step() >= settings().length}
+                onClick={() =>
+                  props.select({
+                    track,
+                    step: step(),
+                    midi: selected()
+                      ? props.selection.midi
+                      : (event()?.midi ??
+                        (props.selection.track === track
+                          ? props.selection.midi
+                          : 36)),
+                  })
+                }
+              >
+                {data().events.map((hit) => (
+                  <span style={{ height: `${hit.velocity / 5}px` }} />
+                ))}
+              </button>
+            </Show>
+          );
+        })}
+      </div>
+      <Mix index={track} session={session} />
+    </div>
   );
 }
 
-function DrumLanes(props: {
-  session: Session;
-  expanded: boolean;
-  offset: number;
-  selection: Selection;
-  steps: DrumHit[][];
-  select: (pad: number, i: number, editOnly: boolean) => void;
-}) {
-  const settings = createMemo(() => props.session.settings(drumIndex));
-  const index = (i: number) => props.offset + i;
+function DrumLanes(props: Props & { track: number; expanded: boolean }) {
+  const { session } = props;
+  const settings = createMemo(() => session.settings(props.track));
+  const page = createMemo(() => readPage(session, props.track, props.offset));
+  const name = createMemo(() => {
+    const instrument = session
+      .score()
+      .track(props.track + 1)
+      .instrument();
+    return instrument.kind === "drums" ? instrument.kitName : "";
+  });
+
+  function select(pad: number, step: number, editOnly: boolean) {
+    const track = props.track;
+    props.select({ track, step, midi: pad });
+    if (editOnly) return;
+    void session.run((s) => {
+      const slot = s.track(track + 1);
+      const instrument = slot.instrument();
+      if (instrument.kind !== "drums" || step >= slot.get("length")) return;
+      const cell = instrument.step(step);
+      if (cell.read(pad)) cell.remove(pad);
+      else {
+        cell.hit(pad);
+        if (!s.playing) instrument.hit(pad);
+      }
+    });
+  }
+
   return (
-    <div data-track={drumIndex} data-muted={settings().mute}>
-      {orderedPads.map(([pad, name], row) => (
+    <div data-track={props.track} data-muted={settings().mute ? "" : undefined}>
+      <div class={styles.kitLabel}>
+        {numberLabel(props.track + 1)} / {name()} Kit pads
+      </div>
+      {orderedPads.map(([pad, label], row) => (
         <div
           class={styles.lane}
-          hidden={!props.expanded && row >= lanes.length}
+          hidden={
+            !props.expanded &&
+            row >= lanes.length &&
+            !(
+              props.selection.track === props.track &&
+              props.selection.midi === pad
+            )
+          }
         >
           <button
             class={styles.pad}
-            title={`Audition ${name} · MIDI ${pad}`}
-            onClick={() => props.session.run((s) => s.drums.hit(pad))}
+            aria-label={`Audition ${label} on track ${props.track + 1}`}
+            title={`Audition ${label} · MIDI ${pad}`}
+            onClick={() => {
+              const track = props.track;
+              void session.run((s) => {
+                const instrument = s.track(track + 1).instrument();
+                if (instrument.kind === "drums") instrument.hit(pad);
+              });
+            }}
           >
             <Icon name="play" size={11} />
-            {name}
+            {label}
           </button>
           <div class={styles.cells}>
             {columns.map((i) => {
+              const step = () => props.offset + i;
               const hit = createMemo(() =>
-                props.steps[i].find((h) => h.note === pad),
+                page()[i].events.find(({ midi }) => midi === pad),
               );
+              const description = () => {
+                const event = hit();
+                return event ? eventDetails(event) : "rest";
+              };
+              const selected = () =>
+                props.selection.track === props.track &&
+                props.selection.step === step() &&
+                props.selection.midi === pad;
               return (
                 <button
                   class={styles.cell}
-                  aria-label={`${name} step ${index(i) + 1}`}
+                  aria-label={`${label}, track ${props.track + 1} step ${step() + 1}: ${description()}`}
+                  title={description()}
                   aria-pressed={hit() ? "true" : "false"}
-                  disabled={index(i) >= settings().length}
-                  data-selected={
-                    props.selection.track === drumIndex &&
-                    props.selection.step === index(i) &&
-                    props.selection.pad === pad
-                  }
+                  disabled={step() >= settings().length}
+                  data-selected={selected() ? "" : undefined}
+                  aria-current={selected() ? "true" : undefined}
                   data-playing={
-                    props.session.positions()[drumIndex] === index(i)
+                    session.positions()[props.track] === step() ? "" : undefined
                   }
-                  data-on={!!hit()}
+                  data-on={hit() ? "" : undefined}
                   style={{
                     "--strength": `${50 + (hit()?.velocity ?? 100) * 0.39}%`,
                   }}
-                  onClick={(e) => props.select(pad, i, e.shiftKey)}
+                  onClick={(e) => select(pad, step(), e.shiftKey)}
+                  onKeyDown={(e) =>
+                    selectWithKeyboard(e, () => select(pad, step(), true))
+                  }
                   onContextMenu={(e) => {
                     e.preventDefault();
-                    props.select(pad, i, true);
+                    select(pad, step(), true);
                   }}
                 >
                   {(hit()?.ratchet ?? 1) > 1 ? "×" + hit()?.ratchet : ""}
@@ -201,134 +347,66 @@ function DrumLanes(props: {
 }
 
 export function Sequence(props: Props) {
-  const session = props.session;
   const [expanded, setExpanded] = createSignal(false);
-  const drums = createMemo(() =>
-    columns.map((i) => session.drumStep(i + props.offset)),
+  const kitTracks = createMemo(() =>
+    trackIndices.filter(
+      (track) =>
+        props.session
+          .score()
+          .track(track + 1)
+          .instrument().kind === "drums",
+    ),
   );
-  const index = (i: number) => i + props.offset;
-  const active = (track: number, i: number) =>
-    session.positions()[track] === index(i);
-  const selected = (track: number, i: number) =>
-    props.selection.track === track && props.selection.step === index(i);
-
-  function selectSynth(track: number, i: number) {
-    const step = index(i);
-    props.select({ ...props.selection, track, step });
-    void session.run((s) => {
-      const row = s.track(track + 1);
-      const cell = row.step(step);
-      if (cell.read().type === "rest") cell.note(defaultPitches[track]);
-    });
-  }
-
-  function selectDrum(pad: number, i: number, editOnly: boolean) {
-    const step = index(i);
-    props.select({ track: drumIndex, step, pad });
-    if (editOnly) return;
-    void session.run((s) => {
-      const cell = s.drums.step(step);
-      if (cell.read().some((h) => h.note === pad)) cell.remove(pad);
-      else {
-        cell.hit(pad);
-        if (!s.playing) s.drums.hit(pad);
-      }
-    });
-  }
+  const laneTrack = createMemo((previous: number | undefined) => {
+    const tracks = kitTracks();
+    if (tracks.includes(props.selection.track)) return props.selection.track;
+    return previous !== undefined && tracks.includes(previous)
+      ? previous
+      : tracks[0];
+  });
 
   return (
-    <section class={styles.rack} aria-label="Sequencer">
+    <section
+      class={styles.rack}
+      aria-label="Sequencer"
+      aria-describedby="sequence-hint"
+    >
       <div class={styles.scroll}>
         <div class={styles.grid}>
           <div class={styles.ruler}>
             <span>Tracks</span>
             <div class={styles.cells}>
               {columns.map((i) => (
-                <span>{numberLabel(index(i) + 1)}</span>
+                <span>{numberLabel(props.offset + i + 1)}</span>
               ))}
             </div>
             <span>Level / Mute</span>
           </div>
-          {trackIcons.map((_, track) => {
-            const isDrums = track === drumIndex;
-            const settings = createMemo(() => session.settings(track));
-            return (
-              <div
-                data-track={track}
-                data-muted={settings().mute}
-                class={styles.row}
-              >
-                <Channel
-                  index={track}
-                  session={session}
-                  selected={props.selection.track === track}
-                  open={() => props.openSound(track)}
-                />
-                <div class={styles.cells}>
-                  {columns.map((i) =>
-                    isDrums ? (
-                      <button
-                        class={styles.summary}
-                        data-playing={active(track, i)}
-                        aria-label={`Drums step ${index(i) + 1}, ${drums()[i].length} hits`}
-                        disabled={index(i) >= settings().length}
-                        onClick={() =>
-                          selectDrum(
-                            drums()[i][0]?.note ?? props.selection.pad,
-                            i,
-                            true,
-                          )
-                        }
-                      >
-                        {drums()[i].map((hit) => (
-                          <span style={{ height: `${hit.velocity / 5}px` }} />
-                        ))}
-                      </button>
-                    ) : (
-                      <SynthCell
-                        name={`Synth ${track + 1} step ${index(i) + 1}`}
-                        value={session.synthStep(track, index(i))}
-                        selected={selected(track, i)}
-                        playing={active(track, i)}
-                        disabled={index(i) >= settings().length}
-                        select={() => selectSynth(track, i)}
-                        clear={() => {
-                          const step = index(i);
-                          void session.run((s) =>
-                            s
-                              .track(track + 1)
-                              .step(step)
-                              .clear(),
-                          );
-                        }}
-                      />
-                    ),
-                  )}
-                </div>
-                <Mix index={track} session={session} />
-              </div>
-            );
-          })}
-          <DrumLanes
-            session={session}
-            expanded={expanded()}
-            offset={props.offset}
-            selection={props.selection}
-            steps={drums()}
-            select={selectDrum}
-          />
+          {trackIndices.map((track) => (
+            <TrackRow {...props} track={track} laneTrack={laneTrack()} />
+          ))}
+          <Show when={laneTrack() !== undefined}>
+            <DrumLanes
+              {...props}
+              track={laneTrack() ?? 0}
+              expanded={expanded()}
+            />
+          </Show>
         </div>
       </div>
       <footer>
-        <button
-          onClick={() => setExpanded((v) => !v)}
-          aria-expanded={expanded() ? "true" : "false"}
-        >
-          <Icon name={expanded() ? "minus" : "plus"} size={14} />
-          {expanded() ? "Fewer pads" : "10 more pads"}
-        </button>
-        <span class={styles.hint}>
-          Click to add or edit · Right-click a note to clear, a drum hit to edit
+        <Show when={laneTrack() !== undefined}>
+          <button
+            onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded() ? "true" : "false"}
+          >
+            <Icon name={expanded() ? "minus" : "plus"} size={14} />
+            {expanded() ? "Fewer pads" : "All pads"}
+          </button>
+        </Show>
+        <span id="sequence-hint" class={styles.hint}>
+          Shift-click or Shift+Enter to select only · Right-click a note to
+          remove it
         </span>
         <div class={styles.pages}>
           <button
