@@ -14,6 +14,7 @@ export type { Track, TrackSettings } from "./track.ts";
 export type { Instrument, Synth, Drums } from "./instrument.ts";
 export type { ParameterValue, Lfo, Envelope } from "./parameter.ts";
 export { engines, kits, type Control, type Sends } from "./catalog.ts";
+export type { DrumPadValues, DrumKitValues } from "./drum-patch.ts";
 export { pads } from "../drums.ts";
 export {
   divisions,

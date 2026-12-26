@@ -40,6 +40,15 @@ def catalog():
     for p in presets + kits:
         if len(p['sends']) != 3 or not all(0 <= level <= 127 for level in p['sends']):
             sys.exit(f"Invalid sends for {p['name']}")
+    if [p['id'] for p in kits if 'patch' in p] != list(range(158, 190)):
+        sys.exit('Unexpected SLOOP 3 synth kit IDs.')
+    for p in kits:
+        if 'patch' not in p:
+            continue
+        patch = p['patch']
+        if (len(patch) != 356 or patch[1:4] != [0, 0, 0] or
+                not all(type(byte) is int and 0 <= byte <= 255 for byte in patch)):
+            sys.exit(f"Invalid packed drum patch for {p['name']}")
     for p in jacquard:
         targets = set()
         for route in p['routes']:

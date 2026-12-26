@@ -210,6 +210,7 @@ const batchActions = new Set([
   "fill",
   "master",
   "preset",
+  "drumPatch",
   "sends",
   "mixer",
   "param",
@@ -220,6 +221,19 @@ const batchActions = new Set([
 
 // Factory IDs from app/presets.h; the adapter's INIT and Jacquard IDs follow.
 const kitPreset = (id) => integerIn(id, 153, 189);
+const synthKitPreset = (id) => integerIn(id, 158, 189);
+const drumPatchSize = 356;
+function checkDrumPatch(edit) {
+  const [, track, bytes] = edit;
+  if (
+    edit.length !== 3 ||
+    !integerIn(track, 0, trackCount - 1) ||
+    (bytes !== null &&
+      (!(bytes instanceof Uint8Array) || bytes.length !== drumPatchSize))
+  )
+    throw new RangeError("Invalid drum patch command");
+}
+
 const parameterActions = new Set(["param", "lfo", "modulate"]);
 const emptyBytes = new Uint8Array(0);
 const emptyPattern = { length: 16, division: 2, bytes: emptyBytes };
@@ -316,10 +330,12 @@ function rememberTrack(track, edit) {
         };
       track.drums = drums;
       track.preset = id;
+      track.drumPatch = null;
       track.parameters.clear();
       track.sends = undefined;
       break;
     }
+    case "drumPatch":
     case "sends":
     case "mixer":
     case "pattern":
@@ -378,11 +394,18 @@ function validateScore(score, validateLocks) {
     checkPattern(pattern[2], drums);
     validateLocks(preset[2], patternLocks(pattern[2]));
 
-    for (const edit of [...edits.slice(1, -2), ...defaults]) {
+    const overrides = edits.slice(1, -2);
+    let hasDrumPatch = false;
+    for (const [i, edit] of [...overrides, ...defaults].entries()) {
       if (!Array.isArray(edit) || edit[1] !== index)
         throw new Error("Invalid replacement field");
       const [action, , value, source] = edit;
-      if (action === "sends") {
+      if (action === "drumPatch") {
+        if (hasDrumPatch || i >= overrides.length || !synthKitPreset(preset[2]))
+          throw new Error("Invalid replacement drum patch");
+        checkDrumPatch(edit);
+        hasDrumPatch = true;
+      } else if (action === "sends") {
         if (
           !Array.isArray(value) ||
           value.length !== 3 ||
@@ -430,7 +453,19 @@ function scorePlan(active, score) {
     }
     const reload = before.preset !== incoming[0][2];
     if (reload) add(incoming[0]);
-    for (let j = 1; j < incoming.length - 2; j++) soundEdit(incoming[j], false);
+    let patch = null;
+    for (let j = 1; j < incoming.length - 2; j++) {
+      const edit = incoming[j];
+      if (edit[0] === "drumPatch") patch = edit[2];
+      else soundEdit(edit, false);
+    }
+    // A complete score with no override selects the factory patch. Unlike
+    // loading the preset again, clearing the override leaves voices alone.
+    if (
+      next.drumPatch !== patch &&
+      !(next.drumPatch && patch && sameArray(next.drumPatch, patch))
+    )
+      add(["drumPatch", i, patch]);
     if (!reload) for (const edit of defaults) soundEdit(edit, true);
 
     const mixer = incoming.at(-2);
@@ -461,6 +496,7 @@ export class Renderer {
     swing: 0,
     tracks: Array.from({ length: trackCount }, (_, track) => ({
       drums: track === 7,
+      drumPatch: null,
       parameters: new Map(),
       pattern: emptyPattern,
     })),
@@ -482,6 +518,11 @@ export class Renderer {
       128 * 8,
     );
     this.locks = new Uint8Array(dsp.memory.buffer, dsp.lock_buffer(), 96);
+    this.drumPatch = new Uint8Array(
+      dsp.memory.buffer,
+      dsp.drum_patch_buffer(),
+      drumPatchSize,
+    );
     // One fixed interleaved PCM buffer, overwritten on every render.
     this.pcm = new Int32Array(
       dsp.memory.buffer,
@@ -672,6 +713,12 @@ export class Renderer {
         break;
       case "preset":
         this.dsp.preset(a, b);
+        break;
+      case "drumPatch":
+        checkDrumPatch(command);
+        if (b !== null) this.drumPatch.set(b);
+        if (!this.dsp.drum_patch(a, Number(b !== null)))
+          throw new Error("Drum patch requires a synthesis kit");
         break;
       case "param":
         this.dsp.param(a, b, c);

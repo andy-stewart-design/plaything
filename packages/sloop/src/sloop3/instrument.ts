@@ -1,4 +1,11 @@
-import { drumSound, synthSound, type Sends } from "./catalog.ts";
+import { laneFor } from "../drums.ts";
+import {
+  drumSound,
+  kitFactoryPatch,
+  synthSound,
+  type Sends,
+} from "./catalog.ts";
+import { kitControls, kitParameters, padControls } from "./drum-patch.ts";
 import type { PatternLock } from "./locks.ts";
 import { validateValue, type ParameterValue } from "./parameter.ts";
 import { drumStep, synthStep, type TrackEvent } from "./pattern.ts";
@@ -99,14 +106,42 @@ export function synthHandle(
   };
 }
 
+const noParameters = Object.freeze([]);
+
 export function drumHandle(
   sound: DrumSound,
   access: PatternAccess,
   setSends: SetSends,
   changed: () => void,
 ) {
+  function factoryPatch() {
+    access();
+    return kitFactoryPatch(sound.kitName);
+  }
+  function patchAccess() {
+    const factory = factoryPatch();
+    if (!factory) throw new Error("Sample kits are not editable");
+    return { bytes: sound.patch ?? factory, factory };
+  }
+  function update(bytes: Uint8Array) {
+    const { factory, bytes: before } = patchAccess();
+    if (bytes.every((byte, i) => byte === before[i])) return;
+    sound.patch = bytes.every((byte, i) => byte === factory[i]) ? null : bytes;
+    changed();
+  }
   return {
     kind: "drums" as const,
+    ...kitControls(patchAccess, update),
+    get editable() {
+      return factoryPatch() !== undefined;
+    },
+    get parameters() {
+      return factoryPatch() ? kitParameters : noParameters;
+    },
+    pad(midi: number) {
+      patchAccess();
+      return padControls(laneFor(midi), patchAccess, update);
+    },
     get kitName() {
       access();
       return sound.kitName;

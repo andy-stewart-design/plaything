@@ -162,7 +162,7 @@ export function bindSlot<S extends Synth, D extends Drums>(
     const patch =
       sound.kind === "synth"
         ? { ...sound, values: structuredClone(sound.values) }
-        : { ...sound };
+        : { ...sound, patch: sound.patch?.slice() ?? null };
     return {
       sound: patch,
       settings: get(),

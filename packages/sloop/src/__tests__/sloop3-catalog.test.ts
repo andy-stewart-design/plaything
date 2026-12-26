@@ -25,7 +25,7 @@ test("all 209 factory sounds load and synth values match their controls", () => 
   }
   for (const kitName of kits) {
     assert.deepEqual(drumSound(kitName), {
-      sound: { kind: "drums", kitName },
+      sound: { kind: "drums", kitName, patch: null },
       sends: dry,
     });
     count++;

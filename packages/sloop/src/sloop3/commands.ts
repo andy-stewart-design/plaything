@@ -47,6 +47,7 @@ export type Edit =
   | ["tempo", number]
   | ["swing", number]
   | ["preset", number, number]
+  | ["drumPatch", number, Uint8Array | null]
   | ["param", number, number, number]
   | ["sends", number, [number, number, number]]
   | ["mixer", number, Mixer]
@@ -227,15 +228,21 @@ export function slotCommands(
       const target = sameValue(value, baseline?.[key]) ? defaults : commands;
       target?.push(parameterCommand(index, id, value));
     }
-  } else if (
-    reload ||
-    before?.kind !== "drums" ||
-    before.kitName !== sound.kitName
-  ) {
-    presetLoaded = true;
-    commands.push(["preset", index, kitPresetId(sound.kitName)]);
-    // A native kit load retains the previous strip's sends, even for a dry kit.
-    sendBaseline = undefined;
+  } else {
+    const load =
+      reload || before?.kind !== "drums" || before.kitName !== sound.kitName;
+    if (load) {
+      presetLoaded = true;
+      commands.push(["preset", index, kitPresetId(sound.kitName)]);
+      // A native kit load retains the previous strip's sends, even for a dry kit.
+      sendBaseline = undefined;
+    }
+    const baseline = load ? null : before.patch;
+    if (sound.patch && (!baseline || !sameBytes(sound.patch, baseline))) {
+      commands.push(["drumPatch", index, sound.patch]);
+    } else if (!sound.patch && baseline) {
+      commands.push(["drumPatch", index, null]);
+    }
   }
 
   const sameSends =

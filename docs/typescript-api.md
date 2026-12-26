@@ -129,6 +129,35 @@ Slots 1–7 start as synths and 8 as drums. Any slot can be either. Asking for t
 
 Sound names, synth parameter keys and lock keys are trimmed and case-insensitive. Use exact spelling for settings and enum values. Explicitly loading a sound, even the same one, restores its defaults and cuts that slot's voices and pending repeats. Within a kind, events and compatible locks survive.
 
+#### Editing the drum synth
+
+The 32 synthesized kits have `drums.editable === true`. ACOUSTIC, DEEP, TIGHT, BRIGHT and DUST use samples: hits work but `pad()`, `get()` and `set()` throw. The same edits work in a detached score, the scratchpad and a live player.
+
+```js
+const drums = sloop.track(8).instrument("drums");
+drums.kit("808");
+const kick = drums.pad(36);
+console.log(drums.parameters, kick.parameters);
+kick.set({ pitch: 33, decay: 80, filter: 1, filterTarget: 1, cutoff: 68 });
+drums.set({ crush: 4, sampleHold: 1 });
+drums.step(0).hit(36);
+console.log(kick.get("pitch"), drums.get());
+```
+
+Both handles support `get()`, `get(key)`, `set(key, value)` and `set({ ... })`. Read and write **integers**, not the formatted units in the sound check. `drums.parameters` lists whole-kit controls; `drums.pad(midi).parameters` lists controls for one pad. Both use the same read-only `Control` descriptors as `synth.parameters`, with `modulatable: false` and keys typed for `DrumKitValues` or `DrumPadValues`. On sampled kits `drums.parameters` is empty; check `drums.editable` before calling `pad()`.
+
+Edits affect future hits on that track. `kick.reset()` restores just this pad. `drums.kit(drums.kitName)` restores the whole kit, including sends.
+
+| Scope     | Controls                                                                                                                                                                                                                                           |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Whole kit | `crush`: bits dropped; `sampleHold`: extra samples held. Both 0–15, 0 off.                                                                                                                                                                         |
+| Tone      | `wave`: 0 off, 1 sine, 2 triangle, 3 square, 4 FM, 5 bell. `pitch` (MIDI), `fine` (0–15 sixteenths of a semitone), `bend` (0–96 semitones), `bendTime`, `hold`, `decay`, `toneLevel`, `second` (0–255, ratio ÷ 32; 0 off), `secondLevel`, `click`. |
+| Noise     | `noise`: 0 off, 1 white, 2 metal, 3 cymbal, 4 chip. `clap`: 0 off, 1 on. `noiseLevel`, `noiseHold`, `noiseDecay`, `highPass` (0 off), `chip` (clock pitch).                                                                                        |
+| Filter    | `filter`: 0 off, 1 low pass, 2 band pass, 3 high pass. `filterTarget`: 0 noise, 1 all. `cutoff`, `resonance` (0–31), `filterEnv` (−128…127 cutoff offset, falls with `bendTime`).                                                                  |
+| Output    | `drive`, `level` (−128…127 in quarter dB).                                                                                                                                                                                                         |
+
+Unless noted, ranges are 0–127. Hold controls are 0–255 in 2 ms units. Bend time and decay controls use a logarithmic scale from 5 ms to 4 seconds.
+
 ## Steps and events
 
 Steps are **0–127**. The UI displays them as **1–128**. An event is identified by its step and MIDI number. `note()` and `hit()` **add or update**, not replace a chord or drum step. Writing an existing pitch changes only the options you supply.

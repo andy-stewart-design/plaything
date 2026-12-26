@@ -37,19 +37,51 @@
               </button>
             </div>
           </div>
-          <div id="parameters"></div>
+          <div id="parameters" class="parameters"></div>
           <div id="keys"></div>
         </section>
-        <section>
+        <section id="drums" aria-labelledby="drum-title">
           <div class="bar">
-            <h2>Drum kit <span>Track 8</span></h2>
-            <label
-              >Velocity
-              <input id="velocity" type="range" value="100" min="1" max="127"
-            /></label>
+            <h2 id="drum-title">Drum synth <span>Track 8</span></h2>
             <select id="kit" aria-label="Drum kit"></select>
+            <button id="reset-kit" title="Reload all pads and kit settings">
+              Reset kit
+            </button>
           </div>
           <div id="pads"></div>
+          <div class="bar audition">
+            <button id="play-pad">Play Kick</button>
+            <label
+              >Velocity
+              <input id="velocity" type="range" value="100" min="1" max="127" />
+            </label>
+            <label
+              ><input id="auto-play" type="checkbox" />Play on change</label
+            >
+            <button id="reset-pad">Reset pad</button>
+          </div>
+          <p id="sample-kit" hidden>
+            This kit uses samples. Choose 808, 909 or another synthesized kit to
+            edit pad sounds.
+          </p>
+          <div id="drum-editor" hidden>
+            <h3>Tone</h3>
+            <div class="parameters" id="tone"></div>
+            <h3>Noise</h3>
+            <div class="parameters" id="noise"></div>
+            <h3>Filter</h3>
+            <div class="parameters" id="filter"></div>
+            <div class="output-groups">
+              <div>
+                <h3>Output</h3>
+                <div class="parameters" id="output"></div>
+              </div>
+              <div>
+                <h3>Whole kit</h3>
+                <div class="parameters" id="kit-controls"></div>
+              </div>
+            </div>
+          </div>
         </section>
         <section class="bar monitor" aria-label="Audio monitor">
           <label>

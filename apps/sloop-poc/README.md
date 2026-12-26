@@ -6,6 +6,14 @@ The app uses tracks 1–7 for synths and reserves track 8 for the drum kit. The 
 
 `synth.parameters` lists each control's key, label, integer bounds and any named choices. A factory LFO or envelope is marked **LFO** or **ENV**; moving its slider replaces it with a fixed value. Use the console to edit the modulation itself. SAMPLE's percussion set maps the keys to GM notes. Melodic audition uses velocity 100; kit pads use the selected velocity (1–127). Audition doesn't write any steps.
 
+### Drum synth
+
+Start on **808**, press **Kick**, then enable **Play on change**. Move **Pitch** or **Decay** and release the slider to hear the edited kick. For a filter sweep, set **Filter** to Low Pass and **Filter Target** to All, then lower **Cutoff**. **Bend Time** controls how quickly both pitch bend and the filter envelope fall. You can also play the selected pad manually at any time.
+
+**Reset pad** restores only the selected pad. **Crush** and **Sample Hold** affect the whole kit. Edits last until you change or reset the kit, or reload the page. The five sample kits play normally but have no synthesis controls. See the [drum API](../../docs/typescript-api.md#drums) for code examples and units.
+
+### Monitoring
+
 **Master** is linear gain (1× is unity). The monitor shows stereo peaks, active voices, integrated LUFS and audio render-budget usage. **Reset LUFS** resets the loudness measurement without interrupting audio.
 
 The browser console exposes the running instance as `sloop`:
@@ -20,6 +28,8 @@ synth.noteOff(60);
 
 const drums = sloop.track(8).instrument("drums");
 drums.kit("909");
+console.log(drums.parameters, drums.pad(38).parameters);
+drums.pad(38).set({ noiseDecay: 78, drive: 20 });
 drums.hit(38, 90);
 sloop.panic();
 ```

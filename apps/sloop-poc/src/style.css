@@ -112,34 +112,38 @@ button:focus-visible {
   line-height: 18px;
 }
 .sound select,
-#parameters select {
+.parameters select {
   color: #f1f2ee;
   width: 100%;
   min-width: 0;
 }
-#parameters select {
+.parameters select {
   padding: 2px 4px;
   font-size: 12px;
 }
-#parameters {
+.parameters {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px 20px;
   margin: 16px 0;
 }
-#parameters label {
+.parameters label {
+  min-width: 0;
   align-content: space-between;
-  text-transform: capitalize;
   justify-content: space-between;
   gap: 4px;
 }
-#parameters span {
+#parameters label {
+  text-transform: capitalize;
+}
+.parameters span {
+  text-transform: none;
   color: var(--accent);
   font:
     13px ui-monospace,
     monospace;
 }
-#parameters input {
+.parameters input {
   width: 100%;
   margin: 0;
   accent-color: var(--accent);
@@ -150,12 +154,58 @@ button:focus-visible {
   gap: 6px;
   margin-top: 14px;
 }
-#keys {
-  grid-template-columns: repeat(8, 1fr);
-}
+#keys,
 #pads {
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+#drums {
   --accent: #ffc68c;
+}
+#drum-editor h3 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--accent);
+  font:
+    600 12px ui-monospace,
+    monospace;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin: 20px 0 12px;
+}
+#drum-editor h3::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid #35393f;
+}
+#drum-editor .parameters {
+  margin: 0;
+  row-gap: 16px;
+}
+.output-groups,
+.output-groups .parameters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 20px;
+}
+.audition {
+  margin-top: 14px;
+}
+.audition input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+#play-pad {
+  color: var(--accent);
+  min-width: 132px;
+}
+#reset-pad {
+  margin-left: auto;
+}
+#pads button[aria-pressed="true"] {
+  color: var(--accent);
+  background: #39291d;
+  border-color: var(--accent);
 }
 #keys button,
 #pads button {
@@ -198,17 +248,34 @@ code {
   font-size: 13px;
   color: var(--accent);
 }
-@media (max-width: 600px) {
+@media (min-width: 701px) {
+  #filter {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  #pads {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .output-groups {
+    grid-template-columns: 1fr;
+  }
   .sound {
     grid-template-columns: 1.5fr 1fr;
   }
-  #parameters {
+  .parameters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 480px) {
+  .audition {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    justify-items: end;
+  }
   #pads button,
   code {
+    overflow-wrap: anywhere;
     font-size: 11px;
   }
   .bar {

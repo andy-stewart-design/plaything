@@ -1,7 +1,8 @@
 import "./style.css";
+import { control } from "./control";
+import { drumEditor } from "./drum-editor";
 import {
   Sloop,
-  kits,
   pads,
   engines,
   type Control,
@@ -13,8 +14,6 @@ const status = document.querySelector("#status")!;
 const call = document.querySelector("#call")!;
 const panel = document.querySelector<HTMLFieldSetElement>("fieldset")!;
 const track = document.querySelector<HTMLSelectElement>("#track")!;
-const kit = document.querySelector<HTMLSelectElement>("#kit")!;
-const velocity = document.querySelector<HTMLInputElement>("#velocity")!;
 const engine = document.querySelector<HTMLSelectElement>("#engine")!;
 const preset = document.querySelector<HTMLSelectElement>("#preset")!;
 const controls = document.querySelector<HTMLElement>("#parameters")!;
@@ -26,6 +25,9 @@ const left = document.querySelector<HTMLMeterElement>("#left")!;
 const right = document.querySelector<HTMLMeterElement>("#right")!;
 const stats = document.querySelector("#stats")!;
 const drumSlot = 8;
+const updateDrums = drumEditor(drumInstrument, (action) =>
+  instrumentCall(drumSlot, action),
+);
 let sloop: Sloop | undefined;
 let leaving = false;
 
@@ -33,7 +35,6 @@ for (let slot = 1; slot < drumSlot; slot++) {
   track.add(new Option(`Track ${slot}`, String(slot)));
 }
 for (const { name } of engines) engine.add(new Option(name));
-for (const name of kits) kit.add(new Option(name));
 
 start.addEventListener("click", async () => {
   start.disabled = true;
@@ -104,43 +105,24 @@ for (const button of browse) {
   };
 }
 
-function makeControl({ key, label: name, min, max, options }: Control) {
-  const label = document.createElement("label");
-  const value = document.createElement("span");
-  label.append(name, value);
-  const field = options
-    ? document.createElement("select")
-    : document.createElement("input");
-  field.setAttribute("aria-label", name);
-  if (field instanceof HTMLSelectElement) {
-    for (const option of options ?? []) {
-      field.add(new Option(option.label, String(option.value)));
-    }
-  } else {
-    field.type = "range";
-    field.min = String(min);
-    field.max = String(max);
-  }
-  field.oninput = () => {
+function makeControl(parameter: Control) {
+  const { key, label: name } = parameter;
+  const { field, display } = control(controls, parameter, (raw) => {
     const slot = Number(track.value);
-    const raw = Number(field.value);
     synthAt(slot)?.set(key, raw);
     instrumentCall(slot, `set('${key}', ${raw})`);
-  };
-  label.append(field);
-  controls.append(label);
+  });
   return (synth: LiveSynth) => {
     const raw = synth.get(key);
     if (typeof raw === "number") {
-      field.value = String(raw);
-      value.textContent = field instanceof HTMLInputElement ? String(raw) : "";
+      display(raw);
       field.title = "";
       field.setAttribute("aria-label", name);
     } else {
       // This is the assigned range, not a measurement of the running signal.
-      field.value = String(raw.range[0]);
-      value.textContent = raw.type === "lfo" ? "LFO" : "ENV";
-      field.title = `${value.textContent} ${raw.range.join(" → ")}. Moving this slider replaces modulation.`;
+      const type = raw.type === "lfo" ? "LFO" : "ENV";
+      display(raw.range[0], type);
+      field.title = `${type} ${raw.range.join(" → ")}. Moving this slider replaces modulation.`;
       field.setAttribute("aria-label", `${name} (${field.title})`);
     }
   };
@@ -176,10 +158,7 @@ function refreshControls() {
     fields = parameters.map(makeControl);
   }
   if (synth) fields.forEach((update) => update(synth));
-  const drums = drumInstrument();
-  kit.disabled = velocity.disabled = !drums;
-  kit.value = drums?.kitName ?? "";
-  for (const pad of drumButtons) pad.disabled = !drums;
+  updateDrums();
   const gain = sloop.get("master");
   master.value = String(gain);
   masterValue.textContent = `${gain.toFixed(2)}×`;
@@ -254,30 +233,6 @@ window.addEventListener("keydown", (e) => {
 });
 window.addEventListener("keyup", (e) => {
   for (const key of keys) key.release(`shortcut:${e.code}`);
-});
-
-kit.onchange = () => {
-  drumInstrument()?.kit(kit.value);
-  instrumentCall(drumSlot, `kit(${JSON.stringify(kit.value)})`);
-};
-const drumButtons = pads.map(([note, name]) => {
-  const pad = document.createElement("button");
-  pad.innerHTML = `${name}<small>${note}</small>`;
-  function hit() {
-    const drums = drumInstrument();
-    if (!drums) return;
-    const amount = velocity.valueAsNumber;
-    drums.hit(note, amount);
-    instrumentCall(drumSlot, `hit(${note}, ${amount})`);
-  }
-  pad.onpointerdown = (event) => {
-    if (event.button === 0) hit();
-  };
-  pad.onclick = (event) => {
-    if (event.detail === 0) hit(); // Keyboard and assistive activation.
-  };
-  document.querySelector("#pads")!.append(pad);
-  return pad;
 });
 
 function refreshMeters() {

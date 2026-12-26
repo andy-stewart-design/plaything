@@ -210,14 +210,29 @@ export function synthSound(engineName: string, presetName?: string) {
   };
 }
 
+const kitCatalog: readonly {
+  id: number;
+  name: string;
+  sends: readonly number[];
+  patch?: readonly number[];
+}[] = factory.kits;
+
+export function kitFactoryPatch(kitName: string) {
+  return resolve(kitCatalog, kitName, "kit").patch;
+}
+
 export function kitPresetId(kitName: string) {
-  return resolve(factory.kits, kitName, "kit").id;
+  return resolve(kitCatalog, kitName, "kit").id;
 }
 
 export function drumSound(kitName: string) {
-  const kit = resolve(factory.kits, kitName, "kit");
+  const kit = resolve(kitCatalog, kitName, "kit");
   return {
-    sound: { kind: "drums" as const, kitName: kit.name },
+    sound: {
+      kind: "drums" as const,
+      kitName: kit.name,
+      patch: null as Uint8Array | null,
+    },
     sends: sends(kit.sends),
   };
 }

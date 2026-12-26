@@ -4,7 +4,9 @@
 #include "reference.h"
 #include "app/engdesc.h"
 #include "app/presets.h"
+#include "app/xbank.h"
 #include <stdio.h>
+#include <string.h>
 
 static void str(const char *s)
 {
@@ -51,6 +53,31 @@ static void print_routes(const jacquard_recipe *recipe)
                m->sustain, m->release, m->loop);
     }
     putchar(']');
+}
+
+static int print_kit_patch(int index, const gb_dkit *kit)
+{
+    gb_dsnd pads[16];
+    uint8_t packed[XB_KIT_LEN], checked[XB_KIT_LEN], crush;
+    for (int pad = 0; pad < 16; ++pad) {
+        pads[pad] = gb_dsnds[kit->s[pad]];
+        if (pads[pad].note16 >= 128 * 16) {
+            fprintf(stderr, "Invalid pitch in kit preset %d, pad %d\n", index, pad);
+            return 0;
+        }
+    }
+    xb_kit_pack(pads, kit->crush, packed);
+    /* Unpacking normalizes invalid fields; reject rather than export a changed kit. */
+    xb_kit_unpack(packed, pads, &crush);
+    xb_kit_pack(pads, crush, checked);
+    if (memcmp(packed, checked, sizeof packed) != 0) {
+        fprintf(stderr, "Invalid packed drum patch for preset %d\n", index);
+        return 0;
+    }
+    printf(",\"patch\":[");
+    for (size_t i = 0; i < sizeof packed; ++i) printf("%s%u", i ? "," : "", (unsigned)packed[i]);
+    putchar(']');
+    return 1;
 }
 
 int main(void)
@@ -131,6 +158,10 @@ int main(void)
         printf("  {\"id\":%d,\"name\":", i); str(gb_presets[i].name);
         /* Kit loads retain track sends; the catalog describes a fresh slot. */
         print_sends(0, 0, 0);
+        preset_apply(&s, 0, i);
+        int kit = gb_ev(&s.trk[0].patch, 0);
+        if (kit >= GB_KIT_SAMPLED && kit < GB_KIT_USR &&
+            !print_kit_patch(i, &gb_dkits[kit - GB_KIT_SAMPLED])) return 1;
         putchar('}');
     }
     puts("\n]}");
