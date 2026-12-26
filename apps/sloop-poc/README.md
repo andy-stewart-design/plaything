@@ -10,7 +10,9 @@ The app uses tracks 1–7 for synths and reserves track 8 for the drum kit. The 
 
 Start on **808**, press **Kick**, then enable **Play on change**. Move **Pitch** or **Decay** and release the slider to hear the edited kick. For a filter sweep, set **Filter** to Low Pass and **Filter Target** to All, then lower **Cutoff**. **Bend Time** controls how quickly both pitch bend and the filter envelope fall. You can also play the selected pad manually at any time.
 
-**Reset pad** restores only the selected pad. **Crush** and **Sample Hold** affect the whole kit. Edits last until you change or reset the kit, or reload the page. The five sample kits play normally but have no synthesis controls. See the [drum API](../../docs/typescript-api.md#drums) for code examples and units.
+**Reset pad** restores only the selected pad. **Crush** and **Sample Hold** affect the whole kit. With both at zero, processing is off. Turn up Sample Hold alone and Crush reads **16 bit**: the engine quantizes each held value even when no bits are dropped.
+
+Edits last until you change or reset the kit, or reload the page. The five sample kits play normally but have no synthesis controls. See the [drum API](../../docs/typescript-api.md#drums) for code examples and units.
 
 ### Monitoring
 

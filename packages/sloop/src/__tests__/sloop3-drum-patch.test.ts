@@ -95,12 +95,16 @@ test("drum pads expose native ranges, shared bits and signed values", () => {
     filterTarget: 1,
     resonance: 31,
     level: -128,
-    filterEnv: -17,
+    secondRatio: 64,
+    chipPitch: 72,
+    filterEnvelope: -17,
   });
   pad.set("noise", 4);
   assert.equal(pad.get("noise"), 4);
   assert.equal(pad.get("clap"), 1);
-  assert.equal(pad.get("filterEnv"), -17);
+  assert.equal(pad.get("secondRatio"), 64);
+  assert.equal(pad.get("chipPitch"), 72);
+  assert.equal(pad.get("filterEnvelope"), -17);
   assert.equal(pad.get("level"), -128);
 
   const patch = original.slice();
@@ -108,8 +112,10 @@ test("drum pads expose native ranges, shared bits and signed values", () => {
   const offset = 4 + 22;
   patch[offset] = 5;
   patch[offset + 1] = 0x14;
+  patch[offset + 9] = 64;
   patch[offset + 15] = 0xfe;
   patch[offset + 17] = 239;
+  patch[offset + 19] = 72;
   patch[offset + 21] = 0;
   const track = scoreCommands(score[snapshot]()).tracks[7]!;
   assert.deepEqual(

@@ -17,7 +17,7 @@ const layout = [
   { key: "hold", label: "Hold", byte: 6, max: 255 },
   { key: "decay", label: "Decay", byte: 7 },
   { key: "toneLevel", label: "Tone Level", byte: 8 },
-  { key: "second", label: "Second Partial", byte: 9, max: 255 },
+  { key: "secondRatio", label: "Second Ratio", byte: 9, max: 255 },
   { key: "secondLevel", label: "Second Level", byte: 10 },
   { key: "click", label: "Click", byte: 11 },
   {
@@ -39,7 +39,7 @@ const layout = [
   { key: "noiseHold", label: "Noise Hold", byte: 13, max: 255 },
   { key: "noiseDecay", label: "Noise Decay", byte: 14 },
   { key: "highPass", label: "High Pass", byte: 18 },
-  { key: "chip", label: "Chip Pitch", byte: 19 },
+  { key: "chipPitch", label: "Chip Pitch", byte: 19 },
   {
     key: "filter",
     label: "Filter",
@@ -64,7 +64,7 @@ const layout = [
     shift: 3,
     max: 31,
   },
-  { key: "filterEnv", label: "Filter Env", byte: 17, min: -128 },
+  { key: "filterEnvelope", label: "Filter Env", byte: 17, min: -128 },
   { key: "drive", label: "Drive", byte: 20 },
   { key: "level", label: "Level", byte: 21, min: -128, bias: 128 },
 ] as const;
@@ -152,7 +152,7 @@ function controls<K extends string>(
   function read(bytes: ArrayLike<number>, field: (typeof spec)[number]) {
     const raw =
       ((bytes[offset + field.byte]! & field.mask) >> field.shift) - field.bias;
-    // Level is biased by 128; filterEnv is stored as a signed byte.
+    // Level is biased by 128; filterEnvelope is stored as a signed byte.
     return field.descriptor.min < 0 && raw > 127 ? raw - 256 : raw;
   }
   function get(): Record<K, number>;

@@ -1,6 +1,7 @@
 import {
   kits,
   pads,
+  type DrumKitValues,
   type DrumPadValues,
   type LiveDrums,
 } from "@plaything/sloop/sloop3";
@@ -17,7 +18,7 @@ const groups = {
     "hold",
     "decay",
     "toneLevel",
-    "second",
+    "secondRatio",
     "secondLevel",
     "click",
   ],
@@ -28,9 +29,9 @@ const groups = {
     "noiseHold",
     "noiseDecay",
     "highPass",
-    "chip",
+    "chipPitch",
   ],
-  filter: ["filter", "filterTarget", "cutoff", "resonance", "filterEnv"],
+  filter: ["filter", "filterTarget", "cutoff", "resonance", "filterEnvelope"],
   output: ["drive", "level"],
 } satisfies Record<string, PadKey[]>;
 
@@ -58,9 +59,9 @@ function formatted(key: PadKey, values: DrumPadValues) {
     case "hold":
     case "noiseHold":
       return `${v * 2} ms`;
-    case "second":
+    case "secondRatio":
       return v ? `${Number((v / 32).toFixed(3))}×` : "Off";
-    case "chip":
+    case "chipPitch":
       return v ? note(v) : "Off";
     case "highPass":
     case "cutoff":
@@ -68,7 +69,7 @@ function formatted(key: PadKey, values: DrumPadValues) {
       return `${Math.round(30 * (16000 / 30) ** (v / 127))} Hz`;
     case "resonance":
       return `${Math.round((v * 100) / 31)}%`;
-    case "filterEnv":
+    case "filterEnvelope":
       return `${((v * Math.log2(16000 / 30)) / 127).toFixed(2)} oct`;
     case "level":
       return `${v > 0 ? "+" : ""}${v / 4} dB`;
@@ -156,16 +157,13 @@ export function drumEditor(
         instrument()?.set(key, value);
         report(`set('${key}', ${value})`);
       });
-      return (drums: LiveDrums) => {
-        const raw = drums.get(key);
-        display(
-          raw,
-          !raw
-            ? "Off"
-            : key === "crush"
-              ? `${16 - raw} bit`
-              : `${raw + 1} samples`,
-        );
+      return ({ crush, sampleHold }: DrumKitValues) => {
+        if (key === "crush") {
+          // Sample Hold uses the quantizer even when no bits are dropped.
+          display(crush, crush || sampleHold ? `${16 - crush} bit` : "Off");
+        } else {
+          display(sampleHold, sampleHold ? `${sampleHold + 1} samples` : "Off");
+        }
       };
     });
 
@@ -191,7 +189,8 @@ export function drumEditor(
     const { fields, shared } = (controls ??= buildControls(drums));
     const values = drums.pad(midi()).get();
     for (const update of fields) update(values);
-    for (const update of shared) update(drums);
+    const kitValues = drums.get();
+    for (const update of shared) update(kitValues);
   }
   return refresh;
 }
