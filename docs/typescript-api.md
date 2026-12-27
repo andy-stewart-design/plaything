@@ -255,6 +255,8 @@ console.log(synth.get("cutoff"), synth.step(0).locks);
 
 Live velocity defaults to 100, range 1–127. Live input doesn't write events. Successful edits read back immediately. The player batches synchronous edits and flushes them before live input or transport actions.
 
+**Starting from stopped:** Quiet tracks start at the effective level, pan, sends and strip filter, including step-zero locks. If a track still has a held key, a ringing voice or a local effect tail, it changes smoothly instead. A first note on that same track can share the fade. Running edits and score replacements keep normal smoothing.
+
 ### Replacing a playing score
 
 `apply` never starts or restarts playback. It copies BPM, swing and all eight slots, **not** `master` or `fill`. Later edits to the source score don't change the copy. A waiting score replaces the complete live score, including intervening grid edits.
