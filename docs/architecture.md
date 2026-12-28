@@ -45,6 +45,8 @@ The return path is for observation. A playhead update tells the UI which steps t
 
 ## Instrument and firmware
 
+The [instrument vision](instrument-vision.md) describes how choosing a preset, designing a sound and programming a performance should fit together. It distinguishes product goals from the capabilities below.
+
 The [instrument API](instrument-api.md) separates stable track slots from typed synth and drum handles. Callers edit settings with `get` and `set`, describe [modulation as plain values](decisions/012-modulation-as-parameter-values.md) and edit individual pitches or pads in fractional steps. `@plaything/instrument` exports [detached `Score`](../packages/instrument/README.md#detached-scores) and [live `Plaything`](../packages/instrument/README.md#live-playback). Only `Plaything.create()` opens the audio connection. The player sends changes in one worklet message per batch and flushes edits before live input or transport commands.
 
 [ADR 009](decisions/009-sloop-3-migration.md) adopts SLOOP 3 as Plaything's sole firmware. For [next-bar replacement](instrument-api.md#applying-a-complete-score), the worklet stages one snapshot and the browser host splits the native sequencer advance in the crossing block. The new score takes over at the global bar without restarting independent loops.

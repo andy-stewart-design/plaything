@@ -16,7 +16,7 @@ synth.engine("jacquard", "Jacquard");
 synth.step(0).note(60, { duration: 4 });
 ```
 
-For standalone code, import `Score` and `Plaything` from `@plaything/instrument`. See the [API reference](docs/typescript-api.md), [architecture and decisions](docs/architecture.md) and [research](docs/research/README.md).
+For standalone code, import `Score` and `Plaything` from `@plaything/instrument`. See the [instrument vision](docs/instrument-vision.md), [API reference](docs/typescript-api.md), [architecture and decisions](docs/architecture.md) and [research](docs/research/README.md).
 
 ## Development
 
