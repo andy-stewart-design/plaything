@@ -47,6 +47,23 @@ test("explicit evaluation logs and always gets a fresh detached score", () => {
   assert.equal(storageKey, "plaything.scratchpad");
 });
 
+test("send edits work in either order and removing one restores the preset on Run", () => {
+  const reverb = "sloop.track(1).set({ sends: { reverb: 50 } });";
+  const delay = "sloop.track(1).set({ sends: { delay: 20 } });";
+  const sound =
+    'sloop.track(1).instrument("synth").engine("jacquard", "Vowel Pad");';
+  for (const code of [reverb + delay + sound, sound + reverb + delay]) {
+    assert.deepEqual(evaluate(code).track(1).get("sends"), {
+      chorus: 0,
+      delay: 20,
+      reverb: 50,
+    });
+  }
+  const track = evaluate(delay + sound).track(1);
+  assert.deepEqual(track.sendOverrides, { delay: 20 });
+  assert.equal(track.get("sends").reverb, 40);
+});
+
 test("legacy calls fail with migration guidance, without changing an earlier result", () => {
   const previous = evaluate('sloop.set("bpm", 120)');
   assert.throws(

@@ -66,11 +66,15 @@ test("initializes all eight slots and flushes validated edits before live comman
   assert.equal(track.instrument("synth"), synth);
   synth.preset("Vowel Pad");
   await Promise.resolve();
-  assert.deepEqual(take(), [["preset", 1, 196]]);
+  assert.deepEqual(take(), [
+    ["preset", 1, 196],
+    ["sends", 1, [0, 18, 40]],
+  ]);
   synth.preset("Vowel Pad");
   synth.noteOn(61);
   assert.deepEqual(take(), [
     ["preset", 1, 196],
+    ["sends", 1, [0, 18, 40]],
     ["note", 1, 61, 100],
   ]);
   const kit = track.instrument("drums");
@@ -80,7 +84,7 @@ test("initializes all eight slots and flushes validated edits before live comman
   kit.hit(42, 72);
   assert.deepEqual(take(), [
     ["preset", 1, 158],
-    ["sends", 1, [0, 0, 0]],
+    ["sends", 1, [0, 18, 0]],
     [
       "pattern",
       1,
@@ -92,6 +96,13 @@ test("initializes all eight slots and flushes validated edits before live comman
         bytes: new Uint8Array(),
       },
     ],
+    ["hit", 1, 4, 72],
+  ]);
+  assert.deepEqual(track.sendOverrides, { delay: 18 });
+  track.set("sends", null);
+  kit.hit(42, 72);
+  assert.deepEqual(take(), [
+    ["sends", 1, [0, 0, 0]],
     ["hit", 1, 4, 72],
   ]);
 });

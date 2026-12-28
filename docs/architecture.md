@@ -16,7 +16,7 @@ Plaything is a programmable music environment for the browser. Today, two proof-
 | [008 · Continuous pattern generation](decisions/008-continuous-pattern-generation.md)        | Proposed | How can a pattern vary on each pass without another Run?                        |
 | [009 · SLOOP 3 migration](decisions/009-sloop-3-migration.md)                                | Proposed | How do we give notes independent timing and keep loops in phase?                |
 | [010 · Extensible synthesis engines](decisions/010-extensible-synthesis-engines.md)          | Accepted | How can we add instruments without adding another firmware runtime?             |
-| [011 · Eight freely assignable tracks](decisions/011-eight-assignable-tracks.md)             | Accepted | Can any track play either a synth or a drum kit?                                |
+| [011 · Eight freely assignable tracks](decisions/011-eight-assignable-tracks.md)             | Accepted | What stays on a track when its instrument changes?                              |
 | [012 · Modulation as parameter values](decisions/012-modulation-as-parameter-values.md)      | Accepted | How can a parameter accept either a number or a signal?                         |
 | [013 · Preserve sounding gestures](decisions/013-preserve-sounding-gestures.md)              | Accepted | What should survive a live edit or a score swap?                                |
 | [014 · Track-owned drum chokes](decisions/014-track-owned-drum-chokes.md)                    | Proposed | Should changing a drum kit reset its choke relationships?                       |

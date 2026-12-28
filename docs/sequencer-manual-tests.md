@@ -130,9 +130,28 @@ track.instrument("synth").step(0).note(60);
 ### B6 · Modulated preset and sends
 
 - [ ] **Demo:** click track 02's name. Choose **Engine → Jacquard**, **Factory preset → Vowel Pad**. Inspect **Scan** and the track's sends. Click **Make static** for Scan and adjust its value. Set the track's reverb send to 0.
-- [ ] Return to **Sound → Reset sound**, then inspect Scan and the sends again. Play and listen while changing the preset.
+- [ ] Use **Sound → Reset sound** and inspect Scan and reverb. Then change the preset, convert track 02 to drums and change kits. Check reverb after each change.
+- [ ] Convert back to synth, load **Vowel Pad**, and use the per-send reset for reverb.
 
-**Pass:** Vowel Pad initially shows a Scan LFO with range **0 → 92**. Making it static is explicit. Reset sound restores the LFO and **reverb 40**. The Rhodes track's authored notes remain, but the sound changes. Other tracks continue playing.
+**Pass:** Vowel Pad initially shows a Scan LFO with range **0 → 92**. Reset sound restores the LFO but keeps **reverb 0**. Reverb stays at 0 through preset, kit and kind changes. Resetting just reverb on Vowel Pad restores **40**. Notes survive preset changes, not kind conversion; other slots are unaffected.
+
+### B6a · Send overrides in a fresh Run
+
+```js
+sloop.set("bpm", 40);
+const track = sloop.track(2);
+track.set("sends", { reverb: 40 });
+const synth = track.instrument("synth");
+synth.engine("jacquard", "Vowel Pad");
+track.set({ sends: { delay: 20 } });
+synth.step(0).note(60);
+console.log(track.sendOverrides, track.get("sends"));
+```
+
+- [ ] Run the code from stopped. Check that the log includes both overrides, even though reverb equals the preset default, and that resolved sends are chorus 0, delay 20, reverb 40.
+- [ ] In the grid set reverb to 0. Comment out the two send writes, choose **Next bar**, then Run early in a bar. Watch the track sends before and after the swap.
+
+**Pass:** The fresh score logs an empty override map. Before the swap, the active track still shows reverb 0 and delay 20. At the downbeat, the track returns to reverb 40 and delay 0; neither the grid override nor the previous Run’s overrides carry over.
 
 ### B7 · Slide from a sounding note
 

@@ -50,11 +50,11 @@ sameSynth.get("cutoff"); // 80, not the factory value
 
 `instrument()` never changes the slot. `instrument("synth")` returns a `Synth`; `instrument("drums")` returns `Drums`. Asking for the **current kind** returns the existing instrument unchanged. Use the no-argument form when a caller must not reassign a track.
 
-**Switching kind is destructive.** Clear only that slot's old voices, events and locks (including hidden steps). Load the new kind's default sound and sends. Keep the slot's length, division, swing, level, pan, mute and running phase. Any confirmation dialog is caller policy. Reject stale instrument and step handles after reassignment, including reassignment by a score swap. Never reinterpret a pitch as a pad. See [ADR 011](decisions/011-eight-assignable-tracks.md).
+**Switching kind is destructive.** Clear only that slot's old voices, events and locks (including hidden steps). Load the new kind's default sound and keep the track's send overrides. Keep the slot's length, division, swing, level, pan, mute and running phase. Any confirmation dialog is caller policy. Reject stale instrument and step handles after reassignment, including reassignment by a score swap. Never reinterpret a pitch as a pad. See [ADR 011](decisions/011-eight-assignable-tracks.md).
 
 ## 2. Sounds and parameter values
 
-`synth.engine(name)` loads the engine's default preset. Pass a second name to select a specific preset in the same operation. `synth.preset(name)` loads another preset on the current engine; `drums.kit(name)` loads a kit. Validate both names before switching. Sound changes within a kind preserve events and only locks whose targets and values are valid for the new sound. They cut the old voices and cancel pending repeats on that slot. **Loading a sound also writes its [track sends](#preset-and-send-order).**
+`synth.engine(name)` loads the engine's default preset. Pass a second name to select a specific preset in the same operation. `synth.preset(name)` loads another preset on the current engine; `drums.kit(name)` loads a kit. Validate both names before switching. Sound changes within a kind preserve events and only locks whose targets and values are valid for the new sound. They cut the old voices and cancel pending repeats on that slot. Loading a sound supplies new [send defaults](#track-send-overrides), not new overrides.
 
 Every synth exposes [`synth.voice`](typescript-api.md#synth-voice) for mode, voice allocation, glide, note priority and unison detune. These settings belong to the preset, not the track mixer. They use string choices and integer settings rather than the synth's modulated signal values. A score includes all six; `synth.voice.reset()` restores just those settings. Changing mode or the effective unison size ends the slot's current gestures without resetting its pattern or clock. See [ADR 013](decisions/013-preserve-sounding-gestures.md).
 
@@ -166,19 +166,20 @@ The host latches slide overlap on the launching grid, taking nudge and swing int
 
 ## 4. Mixer, playback and score replacement
 
-### Preset and send order
+### Track send overrides
+
+A track send feeds a shared effect. The current preset or kit supplies defaults for chorus, delay and reverb. Explicit track overrides win per key regardless of call order, and survive reloading or changing the sound, even across instrument kinds. Zero and values equal to the current default still count as overrides.
 
 ```ts
-track.set({ sends: { reverb: 80, delay: 40 } });
+track.set({ sends: { reverb: 50 } });
 synth.engine("jacquard", "Vowel Pad");
-track.get("sends"); // { chorus: 0, delay: 0, reverb: 40 }
-
-track.set({ sends: { reverb: 80, delay: 40 } });
-track.set("level", 90);
-track.get().sends; // { chorus: 0, delay: 40, reverb: 80 }
+track.set("sends", { delay: 0 }); // leaves reverb overridden
+track.sendOverrides; // { reverb: 50, delay: 0 }
+track.set({ sends: { reverb: null } }); // use the current preset's reverb (40)
+track.set({ sends: null }); // release all overrides
 ```
 
-**Last write wins.** A filter or drive shapes the synth voice. A track send feeds a shared effect. A preset writes both its instrument values and all three sends, not level, pan, mute, timing or the shared algorithms. Explicitly loading even the same preset restores its defaults. A later send edit merges only the named fields. There is one set of sends and no persistent override flag. Kits start dry; the adapter must explicitly set their sends because the native kit loader retains them.
+`track.get("sends")` and `track.get().sends` return the three resolved base numbers. The read-only `track.sendOverrides` getter returns a detached `Partial<Sends>` containing only explicit numbers. Step locks temporarily take priority in playback without changing either read.
 
 ### Live input and transport
 
@@ -220,7 +221,7 @@ sloop.apply(next, { quantize: "bar" });
 next.track(3).set({ sends: { delay: 64 } }); // applied snapshot still has 12
 ```
 
-`apply` copies a complete score, not a patch. In this example the live mute and tempo revert to the score's settings at the swap. Master, fill, held keys and meters are not score data. Applying never starts or restarts playback.
+`apply` and `score.replace(other)` copy the incoming send overrides wholesale, not as a patch. An omitted override uses the incoming sound’s default. This also applies to a queued snapshot or a fresh scratchpad Run. In this example the live mute and tempo revert to the score's settings at the swap. Master, fill, held keys and meters are not score data. Applying never starts or restarts playback.
 
 - `apply(score)` takes effect immediately and supersedes any queued score. The bar option also takes effect immediately while stopped.
 - While playing, `{ quantize: "bar" }` queues a copied snapshot for the next global 4/4 downbeat. The latest accepted request wins; invalid calls leave the queue and active score alone. Live edits still apply immediately, but the swap replaces the score data, including intervening edits.

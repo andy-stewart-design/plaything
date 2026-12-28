@@ -22,6 +22,7 @@ test("detached scores start with seven synths and a kit; any slot can play eithe
     const track = score.track(i);
     assert.equal(track, score.track(i));
     assert.deepEqual(track.events, []);
+    assert.deepEqual(track.sendOverrides, {});
     assert.deepEqual(track.get(), {
       length: 16,
       division: "1/16",
@@ -84,6 +85,9 @@ test("score and track settings merge partial writes, detach reads and validate t
   track.set("level", 85);
   track.get().sends.chorus = 0;
   track.get("sends").delay = 0;
+  const overrides = track.sendOverrides;
+  assert.deepEqual(overrides, { chorus: 21, delay: 30 });
+  overrides.chorus = 0;
   const before = track.get();
   assert.deepEqual(before, {
     length: 7,
@@ -103,15 +107,21 @@ test("score and track settings merge partial writes, detach reads and validate t
     { mute: 0 },
     { division: "3/4" },
     { swing: 101 },
-    { sends: { delay: 128 } },
+    { sends: { chorus: null, delay: 128 } },
+    { sends: { delay: -1 } },
+    { sends: { delay: 1.5 } },
+    { sends: { delay: NaN } },
+    { sends: { delay: "50" } },
+    { sends: { delay: undefined } },
     { sends: { reverb: 10, unknown: 0 } },
-    { sends: null },
+    { sends: 0 },
     { level: undefined },
   ]) {
     assert.throws(() =>
       Reflect.apply(track.set, track, [{ level: 10, ...edit }]),
     );
     assert.deepEqual(track.get(), before);
+    assert.deepEqual(track.sendOverrides, { chorus: 21, delay: 30 });
   }
   assert.throws(() => Reflect.apply(track.get, track, ["bpm"]));
   assert.throws(() => Reflect.apply(track.instrument, track, ["kit"]));
@@ -141,7 +151,7 @@ test("requesting the same kind preserves edits; changing kind invalidates even o
   assert.equal(track.events.length, 1);
 
   const drums = track.instrument("drums");
-  assert.deepEqual(track.get(), { ...before, sends: dry });
+  assert.deepEqual(track.get(), { ...before, sends: { ...dry, delay: 70 } });
   assert.deepEqual(track.events, []);
   drums.step(0).hit(42);
   drums.kit("909");
@@ -149,6 +159,7 @@ test("requesting the same kind preserves edits; changing kind invalidates even o
   assert.equal(track.instrument("drums"), drums);
   assert.throws(() => drums.kit("unknown"));
   assert.equal(drums.kitName, "909");
+  assert.deepEqual(track.get("sends"), { ...dry, delay: 70 });
   assert.throws(() => synth.get(), /reassigned/);
   assert.throws(() => synth.parameters, /reassigned/);
   const replacement = track.instrument("synth");
@@ -158,28 +169,38 @@ test("requesting the same kind preserves edits; changing kind invalidates even o
   assert.throws(() => synth.engine("digital"), /reassigned/);
   assert.throws(() => synth.set("cutoff", 20), /reassigned/);
   assert.equal(replacement.presetName, "INIT");
+  assert.deepEqual(track.sendOverrides, { delay: 70 });
+  assert.deepEqual(track.get("sends"), { ...dry, delay: 70 });
   assert.deepEqual(track.events, []);
 });
 
-test("explicit sound loads restore sends and parameters in call order without clearing events", () => {
+test("explicit sound loads restore parameters without clearing send overrides or events", () => {
   const track = new Score().track(3);
   const synth = track.instrument("synth");
   synth.step(0).note(60);
   track.set({ length: 8, level: 100, sends: { reverb: 80, delay: 40 } });
   synth.engine("jacquard", "Vowel Pad");
-  assert.deepEqual(track.get("sends"), { ...dry, reverb: 40 });
+  assert.deepEqual(track.get("sends"), { ...dry, delay: 40, reverb: 80 });
   const factory = synth.get("scan");
   assert.equal(typeof factory, "object");
   synth.set("scan", 40);
-  track.set({ sends: { reverb: 80, delay: 40 } });
-  assert.equal(track.get("sends").reverb, 80);
+  track.set("sends", { chorus: 0 }); // Equal to the current default.
   assert.throws(() => synth.engine("digital", "Vowel Pad"));
   assert.equal(synth.engineName, "JACQUARD");
   assert.equal(synth.get("scan"), 40);
   assert.equal(track.get("sends").delay, 40);
   synth.preset("vowel pad");
   assert.deepEqual(synth.get("scan"), factory);
-  assert.deepEqual(track.get("sends"), { ...dry, reverb: 40 });
+  assert.deepEqual(track.get("sends"), { ...dry, delay: 40, reverb: 80 });
+  synth.engine("analog", "Reese");
+  assert.deepEqual(track.sendOverrides, { chorus: 0, delay: 40, reverb: 80 });
+  assert.deepEqual(track.get("sends"), { ...dry, delay: 40, reverb: 80 });
+  track.set({ sends: { chorus: null, reverb: null } });
+  assert.deepEqual(track.sendOverrides, { delay: 40 });
+  assert.deepEqual(track.get().sends, { chorus: 22, delay: 40, reverb: 6 });
+  track.set("sends", null);
+  assert.deepEqual(track.sendOverrides, {});
+  assert.deepEqual(track.get("sends"), { chorus: 22, delay: 0, reverb: 6 });
   assert.equal(track.get("length"), 8);
   assert.equal(track.get("level"), 100);
   assert.equal(synth.step(0).read(60)?.midi, 60);
@@ -242,6 +263,7 @@ test("replace copies every slot without live references, retaining compatible ha
   const track = target.track(1);
   const synth = track.instrument("synth");
   const step = synth.step(127);
+  track.set("sends", { chorus: 0, reverb: 10 });
   const stale = target.track(8).instrument("drums");
   stale.step(1).hit(36);
   const source = new Score();
@@ -261,7 +283,8 @@ test("replace copies every slot without live references, retaining compatible ha
   assert.equal(track.instrument(), synth);
   assert.equal(synth.presetName, "VOWEL PAD");
   assert.equal(synth.get("scan"), 40);
-  assert.equal(track.get("sends").delay, 50);
+  assert.deepEqual(track.get("sends"), { ...dry, delay: 50, reverb: 40 });
+  assert.deepEqual(track.sendOverrides, { delay: 50 });
   assert.equal(target.get("bpm"), 127);
   assert.equal(target.track(8).instrument().kind, "synth");
   assert.deepEqual(target.track(8).events, []);
@@ -293,11 +316,11 @@ test("all catalog entries round trip through typed handles", () => {
     }
   }
   const drums = track.instrument("drums");
+  track.set("sends", { reverb: 60 });
   for (const kit of kits) {
-    track.set("sends", { reverb: 60 });
     drums.kit(kit);
     assert.equal(drums.kitName, kit);
-    assert.deepEqual(track.get("sends"), dry);
+    assert.deepEqual(track.get("sends"), { ...dry, reverb: 60 });
   }
 });
 
@@ -317,6 +340,8 @@ function typeContract(
   } else {
     instrument.step(2).hit(42);
   }
+  // @ts-expect-error The override map cannot be assigned to the track
+  track.sendOverrides = {};
   // @ts-expect-error No live keyboard on a score
   synth.noteOn(60);
   // @ts-expect-error Different operations for notes and pads

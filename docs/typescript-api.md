@@ -81,19 +81,20 @@ export async function start() {
 
 `score.track(n)` returns a `Track`; `player.track(n)` returns a `LiveTrack`. Both use **1–8**. The track owns timing, mixer settings, sends, sound and pattern data.
 
-| Key        | Accepted value                                     | Default           |
-| ---------- | -------------------------------------------------- | ----------------- |
-| `length`   | Integer 1–128 local steps                          | `16`              |
-| `division` | One of the strings below                           | `"1/16"`          |
-| `swing`    | Integer 0–100, added to global swing               | `0`               |
-| `level`    | Integer 0–127                                      | `89`              |
-| `pan`      | Integer −64 (left) to 63 (right)                   | `0` (center)      |
-| `mute`     | Boolean; silences the sequence, not live input     | `false`           |
-| `sends`    | `{ chorus, delay, reverb }`, each an integer 0–127 | All `0` initially |
+| Key        | Accepted value                                                                    | Default                |
+| ---------- | --------------------------------------------------------------------------------- | ---------------------- |
+| `length`   | Integer 1–128 local steps                                                         | `16`                   |
+| `division` | One of the strings below                                                          | `"1/16"`               |
+| `swing`    | Integer 0–100, added to global swing                                              | `0`                    |
+| `level`    | Integer 0–127                                                                     | `89`                   |
+| `pan`      | Integer −64 (left) to 63 (right)                                                  | `0` (center)           |
+| `mute`     | Boolean; silences the sequence, not live input                                    | `false`                |
+| `sends`    | Partial `{ chorus, delay, reverb }` (0–127 or `null` per send), or `null` for all | Current sound defaults |
 
 Exact `division` values: `"1/32"`, `"16T"`, `"1/16"`, `"8T"`, `"1/8"`, `"4T"`, `"1/4"`, `"1/2"`, `"1 bar"`, `"2 bars"`. `T` means triplets.
 
-- `track.set({ sends: { delay: 30 } })` merges just `delay`. Presets and kits write **all three sends**. Load the sound first if you want your send edits to win.
+- `track.set({ sends: { reverb: 50 } })` and `track.set("sends", { reverb: 50 })` both override just reverb. Omitted keys keep their overrides. Explicit numbers (including zero and defaults) survive sound reloads, preset and kit changes, and kind changes, regardless of call order. Use `track.set("sends", { reverb: null })` to release reverb to the current default, or `track.set({ sends: null })` to release all three.
+- `track.get("sends")` and `track.get().sends` return resolved base numbers. The read-only `track.sendOverrides` getter returns a detached `Partial<Sends>` of explicit numbers only. Step locks temporarily win during playback without changing these reads.
 - Swing is `min(100, global + track)`. It delays odd zero-based steps by up to half a local step. Triplet divisions ignore swing.
 - A shorter `length` hides later steps, not their data. Extend the loop to bring them back. `track.clear()` removes **all events and locks**, including hidden ones, but keeps the sound and settings.
 
@@ -109,7 +110,7 @@ Invalid edits throw synchronously. One bad field rejects the whole grouped write
 | `track.instrument("synth")` | Return the existing synth or **convert** the slot to ANALOG / INIT.                             |
 | `track.instrument("drums")` | Return the existing kit or **convert** the slot to 808.                                         |
 
-Slots 1–7 start as synths and 8 as drums. Any slot can be either. Asking for the current kind is a no-op. **Converting kind clears that slot's events and locks, cuts its voices and resets its sends.** Timing, level, pan and mute survive. Track handles remain valid. Reacquire instrument and step handles after a kind change, including one made by a score replacement.
+Slots 1–7 start as synths and 8 as drums. Any slot can be either. Asking for the current kind is a no-op. **Converting kind clears that slot's events and locks, and cuts its voices.** Timing, level, pan, mute and send overrides survive. Track handles remain valid. Reacquire instrument and step handles after a kind change, including one made by a score replacement.
 
 ### Synth
 
@@ -175,7 +176,7 @@ console.log(kick.get("pitch"), drums.get());
 
 Both handles support `get()`, `get(key)`, `set(key, value)` and `set({ ... })`. Read and write **integers**, not the formatted units in the sound check. `drums.parameters` lists whole-kit controls; `drums.pad(midi).parameters` lists controls for one pad. Both use the same read-only `Control` descriptors as `synth.parameters`, with `modulatable: false` and keys typed for `DrumKitValues` or `DrumPadValues`. On sampled kits `drums.parameters` is empty; check `drums.editable` before calling `pad()`.
 
-Edits affect future hits on that track. `kick.reset()` restores just this pad. `drums.kit(drums.kitName)` restores the whole kit, including sends.
+Edits affect future hits on that track. `kick.reset()` restores just this pad. `drums.kit(drums.kitName)` restores the kit’s factory settings without clearing track send overrides.
 
 | Scope     | Controls                                                                                                                                                                                                                                                                                   |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -288,7 +289,7 @@ Live velocity defaults to 100, range 1–127. Live input doesn't write events. S
 
 ### Replacing a playing score
 
-`apply` never starts or restarts playback. It copies BPM, swing and all eight slots, **not** `master` or `fill`. Later edits to the source score don't change the copy. A waiting score replaces the complete live score, including intervening grid edits.
+`apply` never starts or restarts playback. It copies BPM, swing and all eight slots, **not** `master` or `fill`. Later edits to the source score don't change the copy. A waiting score replaces the complete live score, including intervening grid edits. Both `apply` and `score.replace(other)` copy the incoming send override map wholesale. In particular, a fresh scratchpad Run that omits an override uses the incoming sound’s default when it takes effect.
 
 ```ts
 import { Score, type Sloop } from "@plaything/sloop/sloop3";

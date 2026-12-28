@@ -246,6 +246,7 @@ test("copied scores keep staggered Jacquard motion, live voices and effect tails
     attack: 0,
   });
   track.set({ sends: { chorus: 17, delay: 26 }, level: 100, pan: -32 });
+  keys.step(0).lock("reverb", 90);
   player.set({ master: 1, fill: true });
   player.apply(score);
   const live = player.track(4).instrument("synth");
@@ -260,7 +261,17 @@ test("copied scores keep staggered Jacquard motion, live voices and effect tails
   reference.send(["lfo", 3, 5, [1, 5, 45, 2, 2, 0]]);
   reference.send(["param", 3, 6, 2]);
   reference.send(["param", 3, 8, 0]);
-  reference.send(["sends", 3, [17, 26, 40]]);
+  reference.send(["sends", 3, [17, 26, 12]]);
+  reference.send([
+    "pattern",
+    3,
+    {
+      length: 16,
+      division: 2,
+      locks: Uint8Array.of(0, 52, 90), // Step 0: temporary reverb level.
+      bytes: new Uint8Array(),
+    },
+  ]);
   reference.send(["mixer", 3, { level: 10000 / 127, pan: -50, mute: false }]);
   reference.send(["note", 3, 64, 101]);
   assert.ok(await compare("first voice", 8371));
@@ -268,11 +279,25 @@ test("copied scores keep staggered Jacquard motion, live voices and effect tails
   live.noteOn(67, 87);
   reference.send(["transport", true]);
   reference.send(["note", 3, 67, 87]);
-  assert.ok(await compare("second voice", 5219));
+  assert.ok(await compare("second voice under reverb lock", 5219));
+  assert.deepEqual(player.track(4).get("sends"), {
+    chorus: 17,
+    delay: 26,
+    reverb: 12,
+  });
+  assert.deepEqual(player.track(4).sendOverrides, {
+    chorus: 17,
+    delay: 26,
+    reverb: 12,
+  });
   const copy = new Score();
   copy.replace(score);
   player.apply(copy);
-  assert.ok(await compare("no-op apply", 10451));
+  assert.ok(await compare("no-op apply and lock expiry", 10451));
+  copy.track(4).set({ sends: { reverb: null } });
+  player.apply(copy);
+  reference.send(["sends", 3, [17, 26, 40]]);
+  assert.deepEqual(player.track(4).sendOverrides, { chorus: 17, delay: 26 });
   live.noteOff(64);
   player.set("bpm", 157);
   reference.send(["note", 3, 64, 0]);

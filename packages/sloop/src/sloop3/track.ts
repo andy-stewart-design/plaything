@@ -22,11 +22,32 @@ export type TrackSettings = {
   sends: Sends;
 };
 
-type Edits = Partial<Omit<TrackSettings, "sends">> & { sends?: Partial<Sends> };
+type Edits = Partial<Omit<TrackSettings, "sends">> & {
+  sends?: { [K in keyof Sends]?: number | null } | null;
+};
 
 type Setting = {
   [K in keyof Edits]-?: [key: K, value: Required<Edits>[K]];
 }[keyof Edits];
+
+const sendKeys = ["chorus", "delay", "reverb"] as const;
+
+function editSends(current: Partial<Sends>, patch: Edits["sends"]) {
+  if (patch === undefined) return current;
+  if (patch === null) return {};
+  fields(patch, sendKeys, "sends");
+  const next = { ...current };
+  for (const key of sendKeys) {
+    const value = patch[key];
+    if (value === undefined) continue;
+    if (value === null) delete next[key];
+    else {
+      check(value, key, 0, 127);
+      next[key] = value;
+    }
+  }
+  return next;
+}
 
 function configure(settings: TrackSettings, patch: Edits) {
   fields(patch, Object.keys(settings), "track");
@@ -39,12 +60,6 @@ function configure(settings: TrackSettings, patch: Edits) {
   check(next.pan, "pan", -64, 63);
   if (typeof next.mute !== "boolean")
     throw new TypeError("mute must be boolean");
-  if (patch.sends !== undefined) {
-    fields(patch.sends, Object.keys(settings.sends), "sends");
-    next.sends = { ...settings.sends, ...patch.sends };
-    for (const [key, value] of Object.entries(next.sends))
-      check(value, key, 0, 127);
-  }
   return next;
 }
 
@@ -66,6 +81,9 @@ export function bindSlot<S extends Synth, D extends Drums>(
   const changed = binding.changed ?? (() => {});
   const first = initial(number === 8 ? "drums" : "synth");
   let sound: Sound = first.sound;
+  // An explicit value can equal the current default and still outlive the sound.
+  let factorySends = first.sends;
+  let overrides: Partial<Sends> = {};
   let settings: TrackSettings = {
     length: 16,
     division: "1/16",
@@ -78,6 +96,13 @@ export function bindSlot<S extends Synth, D extends Drums>(
   let events: TrackEvent[] = [];
   let locks: PatternLock[] = [];
 
+  function loaded(sends: Sends) {
+    locks = compatibleLocks(locks, sound);
+    factorySends = sends;
+    settings.sends = { ...factorySends, ...overrides };
+    changed(true);
+  }
+
   function bind(assigned: Sound) {
     function access() {
       binding.active?.();
@@ -86,11 +111,6 @@ export function bindSlot<S extends Synth, D extends Drums>(
           `Track ${number} was reassigned; get its current instrument`,
         );
       return { events, locks, sound };
-    }
-    function loaded(sends: Sends) {
-      locks = compatibleLocks(locks, sound);
-      settings.sends = sends;
-      changed(true);
     }
     return assigned.kind === "synth"
       ? Object.freeze(
@@ -114,11 +134,10 @@ export function bindSlot<S extends Synth, D extends Drums>(
     }
     const next = initial(kind);
     sound = next.sound;
-    settings.sends = next.sends;
     events = [];
     locks = [];
     current = bind(sound);
-    changed(true);
+    loaded(next.sends);
     return current;
   }
 
@@ -137,7 +156,10 @@ export function bindSlot<S extends Synth, D extends Drums>(
   function set(...args: [Edits] | Setting) {
     binding.active?.();
     const patch = args.length === 1 ? args[0] : { [args[0]]: args[1] };
-    settings = configure(settings, patch);
+    const next = configure(settings, patch);
+    overrides = editSends(overrides, patch.sends);
+    next.sends = { ...factorySends, ...overrides };
+    settings = next;
     changed();
   }
 
@@ -145,6 +167,9 @@ export function bindSlot<S extends Synth, D extends Drums>(
     get,
     set,
     instrument,
+    get sendOverrides() {
+      return { ...overrides };
+    },
     get events() {
       return structuredClone(events);
     },
@@ -170,6 +195,8 @@ export function bindSlot<S extends Synth, D extends Drums>(
     return {
       sound: patch,
       settings: get(),
+      factorySends: { ...factorySends },
+      sendOverrides: track.sendOverrides,
       events: structuredClone(events),
       locks: structuredClone(locks),
     };
@@ -183,6 +210,8 @@ export function bindSlot<S extends Synth, D extends Drums>(
       current = bind(sound);
     }
     settings = next.settings;
+    factorySends = next.factorySends;
+    overrides = next.sendOverrides;
     events = next.events;
     locks = next.locks;
   }

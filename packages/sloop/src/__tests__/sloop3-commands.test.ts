@@ -54,7 +54,9 @@ test("same-kind loads keep patterns and send only edits over factory values", ()
   synth.preset("Reese");
   assert.deepEqual(slotCommands(0, snapshot(), edited, true), [
     ["preset", 0, 6],
+    ["sends", 0, [22, 61, 6]],
   ]);
+  track.set({ sends: null });
   assert.deepEqual(snapshot(), factory);
   assert.deepEqual(before.events, edited.events);
 });

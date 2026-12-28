@@ -141,6 +141,15 @@ function Locks(props: CellProps) {
 function TrackEditor(props: CellProps) {
   const index = () => props.selection.track;
   const settings = createMemo(() => props.session.settings(index()));
+  const sendOverrides = createMemo(
+    () => props.session.score().track(index() + 1).sendOverrides,
+  );
+  function setSend(key: (typeof sends)[number], value: number | null) {
+    const i = index();
+    void props.session.run((s) =>
+      s.track(i + 1).set("sends", { [key]: value }),
+    );
+  }
   function configure(change: Partial<TrackSettings>) {
     const i = index();
     void props.session.run((s) => s.track(i + 1).set(change));
@@ -211,23 +220,42 @@ function TrackEditor(props: CellProps) {
         value={settings().pan}
         change={(pan) => configure({ pan })}
       />
-      {sends.map((key) => (
-        <Slider
-          name={`${title(key)} send`}
-          min={0}
-          max={127}
-          value={settings().sends[key]}
-          change={(value) => {
-            const i = index();
-            void props.session.run((s) =>
-              s.track(i + 1).set("sends", { [key]: value }),
-            );
-          }}
-        />
-      ))}
       <button class={styles.clear} onClick={clear}>
         <Icon name="trash" /> Clear track
       </button>
+      <div class={styles.sends}>
+        {sends.map((key) => {
+          const name = `${title(key)} send`;
+          const overridden = () => sendOverrides()[key] !== undefined;
+          const resetLabel = () =>
+            overridden()
+              ? `Reset ${name} to sound default`
+              : `${name} uses sound default`;
+          return (
+            <div class={styles.send}>
+              <Slider
+                name={name}
+                min={0}
+                max={127}
+                value={settings().sends[key]}
+                change={(value) => setSend(key, value)}
+              />
+              <button
+                type="button"
+                class={styles.sendReset}
+                aria-disabled={overridden() ? "false" : "true"}
+                aria-label={resetLabel()}
+                title={resetLabel()}
+                onClick={() => {
+                  if (overridden()) setSend(key, null);
+                }}
+              >
+                {overridden() ? "Reset" : "Default"}
+              </button>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

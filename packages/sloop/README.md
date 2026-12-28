@@ -189,16 +189,16 @@ score.set("bpm", 108);
 const track = score.track(3);
 track.set({ length: 7, division: "1/16", level: 80 });
 
+track.set("sends", { delay: 20 }); // survives preset and kit changes
 const synth = track.instrument("synth");
 synth.engine("jacquard", "Vowel Pad");
 synth.set({
   cutoff: 80,
   scan: { type: "lfo", wave: "sine", range: [20, 100], bars: 4 },
 });
-track.set({ sends: { delay: 20 } }); // preserves the preset's reverb
 synth.step(0).note(60, { duration: 1.5 });
 synth.step(0).note(60, { velocity: 72 }); // keeps the duration
-console.log(synth.step(0).read(60), track.get("sends"));
+console.log(track.get("sends"), track.sendOverrides); // base sends and { delay: 20 }
 ```
 
 Use `track.instrument()` to inspect without assigning. Changing between
@@ -206,6 +206,14 @@ Use `track.instrument()` to inspect without assigning. Changing between
 instrument and step handles. Use `score.replace(other)` to copy an entire
 score without sharing mutable state. See the [instrument API](../../docs/instrument-api.md)
 for event editing, parameter values and playback.
+
+Preset and kit defaults fill in any sends the track hasn't overridden.
+Even a zero or default-matching override survives sound reloads and kind changes.
+`track.set({ sends: { delay: null } })` releases just delay to the current default;
+`track.set({ sends: null })` releases all overrides. Omitted keys are unchanged.
+`track.sendOverrides` is a read-only getter returning a detached `Partial<Sends>`.
+Step locks take temporary playback priority, without changing the overrides or
+resolved base reads (`track.get("sends")` and `track.get().sends`).
 
 Both step kinds support `lock(key, value)`, `lock({ ... })`, `unlock(key)`,
 `unlock()` and a detached `locks` map. Locks are numeric overrides on the
@@ -230,7 +238,8 @@ sloop.play();
 ```
 
 - `apply(score)` copies all eight tracks, tempo and global swing immediately and cancels any
-  waiting replacement. `apply(score, { quantize: "bar" })` is also immediate
+  waiting replacement. Like `score.replace(other)`, it copies incoming send overrides
+  wholesale: absent overrides use the incoming sound’s defaults. `apply(score, { quantize: "bar" })` is also immediate
   while stopped. Neither starts or restarts transport.
 - While playing, `{ quantize: "bar" }` queues one copied snapshot for the next
   global 4/4 downbeat. The latest accepted request wins; later edits to the

@@ -15,6 +15,10 @@ test("queue copies a complete score, leaves editing live, and switches handles o
   const old = track.instrument("synth");
   const retained = player.track(2).instrument("synth");
   const step = retained.step(127);
+  // These slots have identical resolved sends across the swap, but not ownership.
+  const release = player.track(3);
+  const acquire = player.track(4);
+  release.set("sends", { reverb: 0 });
   const score = new Score();
   score.set("bpm", 97);
   score.track(1).instrument("drums").kit("909");
@@ -24,6 +28,7 @@ test("queue copies a complete score, leaves editing live, and switches handles o
   sound.engine("Jacquard", "Vowel Pad");
   sound.step(127).note(60, { duration: 2.5 });
   score.track(2).set("length", 7);
+  score.track(4).set("sends", { reverb: 0 });
   score.track(8).instrument("synth");
   const changes: boolean[] = [];
   player.play();
@@ -33,6 +38,8 @@ test("queue copies a complete score, leaves editing live, and switches handles o
   score.set("bpm", 180);
   sound.set("scan", 0);
   score.track(1).clear();
+  score.track(1).set("sends", { delay: 88 });
+  score.track(4).set("sends", null);
   score.track(2).clear();
   assert.throws(() => Reflect.apply(player.apply, player, [score, "bar"]));
   assert.throws(() =>
@@ -53,6 +60,8 @@ test("queue copies a complete score, leaves editing live, and switches handles o
   assert.deepEqual(dsp.positions(), [1, 2, 0, 0, 0, 0, 0, 0]);
   assert.equal(player.queued, true);
   assert.equal(track.instrument(), old);
+  assert.deepEqual(release.sendOverrides, { reverb: 0 });
+  assert.deepEqual(acquire.sendOverrides, {});
   acknowledge();
   assert.equal(changes.at(-1), false);
   assert.equal(player.queued, false);
@@ -68,6 +77,7 @@ test("queue copies a complete score, leaves editing live, and switches handles o
   assert.equal(track.instrument("drums").kitName, "909");
   assert.equal(track.get("pan"), 30);
   assert.equal(track.get("sends").delay, 33);
+  assert.deepEqual(track.sendOverrides, { delay: 33 });
   assert.equal(track.events.length, 1);
   assert.equal(player.track(2).instrument(), retained);
   assert.equal(step.read(60)?.duration, 2.5);
@@ -76,6 +86,13 @@ test("queue copies a complete score, leaves editing live, and switches handles o
   assert.equal(typeof retained.get("scan"), "object");
   assert.equal(player.track(6).instrument().kind, "synth");
   assert.equal(player.track(8).instrument().kind, "synth");
+  assert.deepEqual(player.track(2).sendOverrides, {});
+  assert.deepEqual(release.sendOverrides, {});
+  assert.deepEqual(acquire.sendOverrides, { reverb: 0 });
+  release.instrument("synth").engine("jacquard", "Vowel Pad");
+  acquire.instrument("synth").engine("jacquard", "Vowel Pad");
+  assert.equal(release.get("sends").reverb, 40);
+  assert.equal(acquire.get("sends").reverb, 0);
 });
 
 test("latest success wins, including when the first acknowledgement trails the next queue", async (t) => {
