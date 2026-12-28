@@ -8,14 +8,14 @@ Give a hi-hat a 60% chance of playing on each eighth note. Rolling once when the
 
 ## Proposal
 
-Let TypeScript prepare the next interval while SLOOP plays the current one. A generator could use the musical position and an optional seed to produce concrete steps. The existing [score buffer](006-pattern-buffering.md) would handle the swap; the [native sequencer](004-sequencer-architecture.md) would still time the notes.
+Let TypeScript prepare the next interval while SLOOP plays the current one. A generator could use the musical position and an optional seed to produce concrete events. The existing [score buffer](006-pattern-buffering.md) would handle the swap; the [native sequencer](004-sequencer-architecture.md) would still time the notes.
 
 The worklet currently acknowledges a queued swap. It does not report every bar. A generator needs enough notice to prepare the next pattern, even when the current pattern repeats unchanged.
 
 ## Alternatives
 
 - Precompute a longer pattern. This works for short cycles but eventually repeats the same choices.
-- Add probability to firmware steps. This handles individual hits but puts more complex rules, such as choosing one of several fills, in the audio engine.
+- Use existing firmware event probability. This handles individual hits but not rules such as choosing one of several fills.
 
 ## Open questions
 

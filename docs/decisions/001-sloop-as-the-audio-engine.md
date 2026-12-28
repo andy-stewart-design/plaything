@@ -1,10 +1,10 @@
-# 001 — SLOOP as the audio engine
+# 001 — SLOOP 3 as the audio engine
 
 **Status:** Accepted · [Architecture](../architecture.md)
 
 ## Decision
 
-Use [SLOOP](https://github.com/isod89/sloop-fm1) as Plaything’s primary instrument. Compile its firmware DSP to WebAssembly and run it in an AudioWorklet. Design around its musical capabilities rather than a common interface for interchangeable firmware.
+Use [SLOOP 3](https://github.com/isod89/sloop3-fm1) as Plaything’s sole firmware, as specified in [ADR 009](009-sloop-3-migration.md). Compile its firmware DSP to WebAssembly and run it in an AudioWorklet. Design around its musical capabilities rather than a common interface for interchangeable firmware.
 
 ## Why SLOOP
 
