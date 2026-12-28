@@ -19,6 +19,7 @@ Plaything is a programmable music environment for the browser. Today, two proof-
 | [011 · Eight freely assignable tracks](decisions/011-eight-assignable-tracks.md)             | Accepted | Can any track play either a synth or a drum kit?                                |
 | [012 · Modulation as parameter values](decisions/012-modulation-as-parameter-values.md)      | Accepted | How can a parameter accept either a number or a signal?                         |
 | [013 · Preserve sounding gestures](decisions/013-preserve-sounding-gestures.md)              | Accepted | What should survive a live edit or a score swap?                                |
+| [014 · Track-owned drum chokes](decisions/014-track-owned-drum-chokes.md)                    | Proposed | Should changing a drum kit reset its choke relationships?                       |
 
 ## Research
 
