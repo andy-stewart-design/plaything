@@ -40,6 +40,13 @@ def catalog():
     for p in presets + kits:
         if len(p['sends']) != 3 or not all(0 <= level <= 127 for level in p['sends']):
             sys.exit(f"Invalid sends for {p['name']}")
+    voice_ranges = ((0, 3), (1, 32), (0, 127), (0, 1), (0, 2), (0, 127))
+    for p in presets:
+        voice = p.get('voice')
+        if (not isinstance(voice, list) or len(voice) != len(voice_ranges) or
+                not all(type(value) is int and low <= value <= high
+                        for value, (low, high) in zip(voice, voice_ranges))):
+            sys.exit(f"Invalid voice settings for {p['name']}")
     if [p['id'] for p in kits if 'patch' in p] != list(range(158, 190)):
         sys.exit('Unexpected SLOOP 3 synth kit IDs.')
     for p in kits:

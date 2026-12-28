@@ -126,7 +126,47 @@
   min-width: 0;
   max-width: none;
 }
+.voice {
+  margin: 0 22px 20px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.voice summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+.voice summary span {
+  margin-inline-start: 8px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.voiceControls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+  gap: 12px 18px;
+  align-items: end;
+  margin-top: 12px;
+}
+.voiceControls select {
+  min-width: 0;
+}
+.voiceFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.voiceFooter .hint {
+  flex-basis: auto;
+}
 @media (max-width: 800px) {
+  .voice {
+    margin-inline: 16px;
+  }
   .parameters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

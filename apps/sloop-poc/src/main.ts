@@ -1,6 +1,7 @@
 import "./style.css";
 import { control } from "./control";
 import { drumEditor } from "./drum-editor";
+import { voiceEditor } from "./voice-editor";
 import {
   Sloop,
   pads,
@@ -27,6 +28,10 @@ const stats = document.querySelector("#stats")!;
 const drumSlot = 8;
 const updateDrums = drumEditor(drumInstrument, (action) =>
   instrumentCall(drumSlot, action),
+);
+const updateVoice = voiceEditor(
+  () => synthAt(Number(track.value))?.voice,
+  (action) => instrumentCall(Number(track.value), action),
 );
 let sloop: Sloop | undefined;
 let leaving = false;
@@ -158,6 +163,7 @@ function refreshControls() {
     fields = parameters.map(makeControl);
   }
   if (synth) fields.forEach((update) => update(synth));
+  updateVoice();
   updateDrums();
   const gain = sloop.get("master");
   master.value = String(gain);
@@ -275,6 +281,7 @@ function teardown() {
   start.disabled = false;
   start.textContent = "Start audio";
   call.textContent = "await Sloop.create({ monitorCpu: true })";
+  updateVoice();
   refreshMeters();
 }
 

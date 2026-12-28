@@ -6,6 +6,8 @@ The app uses tracks 1–7 for synths and reserves track 8 for the drum kit. The 
 
 `synth.parameters` lists each control's key, label, integer bounds and any named choices. A factory LFO or envelope is marked **LFO** or **ENV**; moving its slider replaces it with a fixed value. Use the console to edit the modulation itself. SAMPLE's percussion set maps the keys to GM notes. Melodic audition uses velocity 100; kit pads use the selected velocity (1–127). Audition doesn't write any steps.
 
+Open **Voice** to edit mode, voice count, glide, note priority and unison detune. The summary shows the effective allocation: one voice for Mono and Legato, a 2–8 voice stack for Unison, or a cap for Poly. The configured count is kept even when a mode doesn't use it in full. Changing mode or the effective unison stack size cuts sounding notes on that track. **Reset voice** restores just these settings from the current factory preset.
+
 ### Drum synth
 
 Start on **808**, press **Kick**, then enable **Play on change**. Move **Pitch** or **Decay** and release the slider to hear the edited kick. For a filter sweep, set **Filter** to Low Pass and **Filter Target** to All, then lower **Cutoff**. **Bend Time** controls how quickly both pitch bend and the filter envelope fall. You can also play the selected pad manually at any time.

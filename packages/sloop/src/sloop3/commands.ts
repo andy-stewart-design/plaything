@@ -9,6 +9,7 @@ import { lockBytes } from "./locks.ts";
 import type { Lfo, ParameterValue } from "./parameter.ts";
 import { divisions, toTicks, type Condition } from "./pattern.ts";
 import type { SlotState } from "./track.ts";
+import { encodeVoice, sameVoice } from "./voice.ts";
 
 type Mixer = { level: number; pan: number; mute: boolean };
 type Pattern = {
@@ -49,6 +50,7 @@ export type Edit =
   | ["preset", number, number]
   | ["drumPatch", number, Uint8Array | null]
   | ["param", number, number, number]
+  | ["voice", number, ReturnType<typeof encodeVoice>]
   | ["sends", number, [number, number, number]]
   | ["mixer", number, Mixer]
   | ["pattern", number, Pattern]
@@ -222,6 +224,13 @@ export function slotCommands(
     const baseline =
       factory?.sound.values ??
       (before?.kind === "synth" ? before.values : undefined);
+    const voiceBaseline =
+      factory?.sound.voice ??
+      (before?.kind === "synth" ? before.voice : undefined);
+    const voiceTarget = sameVoice(sound.voice, voiceBaseline)
+      ? defaults
+      : commands;
+    voiceTarget?.push(["voice", index, encodeVoice(sound.voice)]);
     for (const [key, id] of synthControlIds(sound.engineName)) {
       const value = sound.values[key];
       if (id === undefined || value === undefined) continue;

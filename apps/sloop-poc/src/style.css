@@ -133,6 +133,29 @@ button:focus-visible {
   justify-content: space-between;
   gap: 4px;
 }
+#voice {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px solid #35393f;
+  border-radius: 7px;
+}
+#voice summary {
+  /* Keep the native disclosure marker and keyboard behavior. */
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+#voice-summary {
+  margin-inline-start: 8px;
+  color: var(--muted);
+  font-weight: 400;
+}
+.voice-footer {
+  justify-content: space-between;
+}
+.voice-footer p {
+  margin: 0;
+}
 #parameters label {
   text-transform: capitalize;
 }

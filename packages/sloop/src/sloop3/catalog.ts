@@ -1,5 +1,6 @@
 import factory from "../../assets/sloop3/factory.json" with { type: "json" };
 import type { Lfo, ParameterValue } from "./parameter.ts";
+import { decodeVoice } from "./voice.ts";
 
 export type Control = Readonly<{
   key: string;
@@ -82,6 +83,7 @@ type FactoryPreset = {
   name: string;
   values: readonly number[];
   sends: readonly number[];
+  voice: readonly number[];
   routes?: readonly (readonly number[])[];
 };
 
@@ -187,6 +189,10 @@ export function synthPresetId(engineName: string, presetName: string) {
   return synthFactory(engineName, presetName).preset.id;
 }
 
+export function synthFactoryVoice(engineName: string, presetName: string) {
+  return decodeVoice(synthFactory(engineName, presetName).preset.voice);
+}
+
 export function synthSound(engineName: string, presetName?: string) {
   const { engine, preset } = synthFactory(engineName, presetName);
   const values: Record<string, ParameterValue> = {};
@@ -205,6 +211,7 @@ export function synthSound(engineName: string, presetName?: string) {
       presetName: preset.name,
       parameters: engine.parameters,
       values,
+      voice: decodeVoice(preset.voice),
     },
     sends: sends(preset.sends),
   };

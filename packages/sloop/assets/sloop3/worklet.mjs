@@ -211,6 +211,7 @@ const batchActions = new Set([
   "master",
   "preset",
   "drumPatch",
+  "voice",
   "sends",
   "mixer",
   "param",
@@ -232,6 +233,27 @@ function checkDrumPatch(edit) {
       (!(bytes instanceof Uint8Array) || bytes.length !== drumPatchSize))
   )
     throw new RangeError("Invalid drum patch command");
+}
+
+function checkVoice(edit) {
+  const [, track, value] = edit;
+  if (
+    edit.length !== 3 ||
+    !integerIn(track, 0, trackCount - 1) ||
+    !Array.isArray(value) ||
+    value.length !== 6
+  )
+    throw new RangeError("Invalid voice command");
+  const [mode, voices, glide, glideMode, notePriority, unisonDetune] = value;
+  if (
+    !integerIn(mode, 0, 3) ||
+    !integerIn(voices, 1, 32) ||
+    !integerIn(glide, 0, 127) ||
+    !integerIn(glideMode, 0, 1) ||
+    !integerIn(notePriority, 0, 2) ||
+    !integerIn(unisonDetune, 0, 127)
+  )
+    throw new RangeError("Invalid voice settings");
 }
 
 const parameterActions = new Set(["param", "lfo", "modulate"]);
@@ -333,9 +355,11 @@ function rememberTrack(track, edit) {
       track.drumPatch = null;
       track.parameters.clear();
       track.sends = undefined;
+      track.voice = undefined;
       break;
     }
     case "drumPatch":
+    case "voice":
     case "sends":
     case "mixer":
     case "pattern":
@@ -396,6 +420,7 @@ function validateScore(score, validateLocks) {
 
     const overrides = edits.slice(1, -2);
     let hasDrumPatch = false;
+    let hasVoice = false;
     for (const [i, edit] of [...overrides, ...defaults].entries()) {
       if (!Array.isArray(edit) || edit[1] !== index)
         throw new Error("Invalid replacement field");
@@ -405,6 +430,10 @@ function validateScore(score, validateLocks) {
           throw new Error("Invalid replacement drum patch");
         checkDrumPatch(edit);
         hasDrumPatch = true;
+      } else if (action === "voice") {
+        if (drums || hasVoice) throw new Error("Invalid replacement voice");
+        checkVoice(edit);
+        hasVoice = true;
       } else if (action === "sends") {
         if (
           !Array.isArray(value) ||
@@ -444,8 +473,10 @@ function scorePlan(active, score) {
       rememberTrack(next, edit);
     }
     function soundEdit(edit, factory) {
-      if (edit[0] === "sends") {
-        if (next.sends ? !sameArray(next.sends, edit[2]) : !factory) add(edit);
+      const [action, , value] = edit;
+      if (action === "sends" || action === "voice") {
+        const previous = next[action];
+        if (previous ? !sameArray(previous, value) : !factory) add(edit);
       } else {
         const previous = next.parameters.get(edit[2]);
         if (previous ? !sameParameter(previous, edit) : !factory) add(edit);
@@ -698,6 +729,10 @@ export class Renderer {
         break;
       case "fill":
         this.dsp.fill(Number(a));
+        break;
+      case "voice":
+        checkVoice(command);
+        if (!this.dsp.voice(a, ...b)) throw new Error("Voice requires a synth");
         break;
       case "sends":
         if (!this.dsp.sends(a, ...b)) throw new Error("Invalid send level");

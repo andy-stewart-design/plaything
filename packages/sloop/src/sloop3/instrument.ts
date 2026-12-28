@@ -2,6 +2,7 @@ import { laneFor } from "../drums.ts";
 import {
   drumSound,
   kitFactoryPatch,
+  synthFactoryVoice,
   synthSound,
   type Sends,
 } from "./catalog.ts";
@@ -10,6 +11,7 @@ import type { PatternLock } from "./locks.ts";
 import { validateValue, type ParameterValue } from "./parameter.ts";
 import { drumStep, synthStep, type TrackEvent } from "./pattern.ts";
 import { fields } from "./validate.ts";
+import { voiceHandle } from "./voice.ts";
 
 type Parameters = Record<string, ParameterValue>;
 type SynthSound = ReturnType<typeof synthSound>["sound"];
@@ -99,6 +101,12 @@ export function synthHandle(
     },
     get,
     set,
+    voice: voiceHandle(
+      sound,
+      access,
+      () => synthFactoryVoice(sound.engineName, sound.presetName),
+      changed,
+    ),
     step(index: number) {
       access();
       return synthStep(index, access, changed);

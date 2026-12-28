@@ -36,6 +36,17 @@ static const pdesc jacquard_controls[] = {
     {"FILTER", PF_LIST, 4, filters}, {"DRIVE", PF_NUM, 0, 0},
 };
 
+_Static_assert(VM_POLY == 0 && VM_MONO == 1 && VM_LEGATO == 2 && VM_UNISON == 3,
+               "Native voice modes must match the catalog order");
+_Static_assert(PR_LAST == 0 && PR_LOW == 1 && PR_HIGH == 2,
+               "Native note priorities must match the catalog order");
+
+static void print_voice(const gb_patch *p)
+{
+    printf(",\"voice\":[%d,%d,%d,%d,%d,%d]", gb_vmode(p->p), p->poly,
+           gb_pv(p->p, SP_GLIDE), gb_pv(p->p, SP_GLMODE), gb_prio(p->p), gb_pv(p->p, SP_DETUNE));
+}
+
 static void print_sends(int chorus, int delay, int reverb)
 {
     printf(",\"sends\":[%d,%d,%d]", chorus, delay, reverb);
@@ -139,6 +150,7 @@ int main(void)
                 printf("%s%d", id ? "," : "", value);
             }
             putchar(']');
+            print_voice(p);
             if (recipe) {
                 print_sends(recipe->chorus, recipe->delay, recipe->reverb);
                 print_routes(recipe);

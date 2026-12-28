@@ -161,7 +161,7 @@ export default function App() {
             (target) =>
               target instanceof HTMLElement &&
               (target.isContentEditable ||
-                target.matches("input,select,textarea,.cm-editor")),
+                target.matches("input,select,textarea,summary,.cm-editor")),
           )
       )
         return;

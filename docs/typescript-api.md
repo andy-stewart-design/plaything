@@ -2,7 +2,7 @@
 
 Public entry point: [`@plaything/sloop/sloop3`](../packages/sloop/src/sloop3/index.ts). This reference covers the instrument used by both Plaything apps.
 
-[Quick tests](#quick-tests) · [Settings](#settings) · [Instruments](#tracks-and-instruments) · [Steps](#steps-and-events) · [Locks](#step-locks) · [Modulation](#modulation) · [Live playback](#live-playback) · [Monitoring](#monitoring-and-errors) · [Sound catalog](#sound-catalog) · [Type exports](#type-exports)
+[Quick tests](#quick-tests) · [Settings](#settings) · [Instruments](#tracks-and-instruments) · [Voice](#synth-voice) · [Steps](#steps-and-events) · [Locks](#step-locks) · [Modulation](#modulation) · [Live playback](#live-playback) · [Monitoring](#monitoring-and-errors) · [Sound catalog](#sound-catalog) · [Type exports](#type-exports)
 
 ## Quick tests
 
@@ -122,6 +122,33 @@ Slots 1–7 start as synths and 8 as drums. Any slot can be either. Asking for t
 | `get(key)`, `get()`               | Read a `ParameterValue` or the whole parameter map.                                                                             |
 | `set(key, value)`, `set({ ... })` | Assign an integer in the control's range or a supported [signal](#modulation). For a named choice, write its numeric `value`.   |
 | `step(index)`                     | Get a `SynthStep`.                                                                                                              |
+
+### Synth voice
+
+Every synth has a `voice` handle on both a detached score and a live player. Load the preset first: it supplies all six voice settings. For example, turn the normally monophonic Acid 303 into a chord sound in the scratchpad:
+
+```js
+const synth = sloop.track(1).instrument("synth");
+synth.engine("analog", "Acid 303");
+synth.voice.set({ mode: "poly", voices: 6, glide: 0 });
+synth.step(0).note([60, 64, 67], { duration: 4 });
+console.log(synth.voice.get(), synth.voice.parameters);
+```
+
+Use `synth.voice.get()` for a detached `VoiceSettings` object or `synth.voice.get("mode")` for a single value. Write one setting with `synth.voice.set("mode", "legato")` or several together with `set({ ... })`. Invalid edits leave all settings unchanged. Keys and string choices are case-sensitive. `synth.voice.reset()` restores just the selected preset's voice settings, not its sound parameters, sends or pattern.
+
+| Key            | Values                                     | Behaviour                                                                                                                                                                                           |
+| -------------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mode`         | `"poly"`, `"mono"`, `"legato"`, `"unison"` | Poly plays independent notes. Mono retriggers on a new winning press. Legato changes pitch without restarting the envelope on overlaps. Unison stacks voices on **one** pitch with legato phrasing. |
+| `voices`       | 1–32                                       | Poly's per-track limit. Mono and legato use one voice. Unison uses 2–8 voices, clamping the effective count without changing the stored setting.                                                    |
+| `glide`        | 0–127                                      | 0 disables automatic pitch glide. Otherwise the nominal duration is `10000 ** (glide / 127)` ms (64 ≈ 104 ms). An explicit slide can still glide for about 50 ms when this is zero.                 |
+| `glideMode`    | `"rate"`, `"time"`                         | Rate takes the glide duration per octave. Time takes it for the whole interval.                                                                                                                     |
+| `notePriority` | `"last"`, `"low"`, `"high"`                | In mono, legato and unison, follow the most recent, lowest or highest held note. Releasing it returns to the next eligible note.                                                                    |
+| `unisonDetune` | 0–127                                      | Spread unison pitches from no detuning up to roughly ±24 cents. Separate from an engine's oscillator detune.                                                                                        |
+
+Numeric settings are integers. `synth.voice.parameters` lists the keys and labels with either numeric bounds or string-valued options. These settings are separate from `synth.parameters`, aren't modulatable and can't be step-locked. Inactive settings are retained. The 32 voices are **shared** across all tracks, not reserved. The factory count is 8 except for FM6 (6), VOICE (4), PHYS and GRAIN (3).
+
+**While playing:** changing mode or the effective unison stack size ends that track's sounding notes and pending repeats, including at a queued replacement. The pattern and clock keep running. Other edits don't retrigger notes. A lower poly limit takes effect on the next allocation, and detune applies when a stack starts or retriggers.
 
 ### Drums
 
@@ -275,7 +302,7 @@ export function queueChange(player: Sloop, original: Score) {
 
 - Only one score can wait. The latest successful submission wins. A failed scratchpad evaluation submits nothing. **Stop and Panic promote** the pending score without restarting playback.
 - While waiting, reads still describe the active score. Listen for `change` and check `player.queued`; the live model switches when the audio thread acknowledges the bar swap.
-- Track loops keep their phase. On unchanged sounds, sounding gates and triggered repeats keep their timing even across division changes. Current-step locks reconcile immediately. Slide needs an actual sounding source; the incoming score supplies the destination. Muting, changing presets or converting a slot cancels that slot's repeats.
+- Track loops keep their phase. On unchanged sounds, sounding gates and triggered repeats keep their timing even across division changes. Current-step locks reconcile immediately. Slide needs an actual sounding source; the incoming score supplies the destination. Muting, changing presets, changing voice mode or effective unison size, or converting a slot cancels that slot's repeats.
 
 ## Monitoring and errors
 
@@ -363,9 +390,9 @@ Use the engine name and one of its listed presets with `synth.engine(name, prese
 
 Use `import type { NoteOptions, TrackEvent } from "@plaything/sloop/sloop3"` for types. `Score` and `Sloop` are classes, so each is both a value and a type.
 
-| Area                      | Exported types                                                                               |
-| ------------------------- | -------------------------------------------------------------------------------------------- |
-| Settings and sound        | `ScoreSettings`, `TrackSettings`, `Sends`, `Control`, `ParameterValue`, `Lfo`, `Envelope`    |
-| Detached handles          | `Track`, `Instrument`, `Synth`, `Drums`                                                      |
-| Patterns                  | `SynthStep`, `DrumStep`, `TrackEvent`, `NoteOptions`, `HitOptions`, `Condition`, `StepLocks` |
-| Live handles and readings | `LiveSettings`, `LiveTrack`, `LiveInstrument`, `LiveSynth`, `LiveDrums`, `Meters`, `CpuLoad` |
+| Area                      | Exported types                                                                                                                               |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Settings and sound        | `ScoreSettings`, `TrackSettings`, `VoiceSettings`, `DrumPadValues`, `DrumKitValues`, `Sends`, `Control`, `ParameterValue`, `Lfo`, `Envelope` |
+| Detached handles          | `Track`, `Instrument`, `Synth`, `Drums`                                                                                                      |
+| Patterns                  | `SynthStep`, `DrumStep`, `TrackEvent`, `NoteOptions`, `HitOptions`, `Condition`, `StepLocks`                                                 |
+| Live handles and readings | `LiveSettings`, `LiveTrack`, `LiveInstrument`, `LiveSynth`, `LiveDrums`, `Meters`, `CpuLoad`                                                 |

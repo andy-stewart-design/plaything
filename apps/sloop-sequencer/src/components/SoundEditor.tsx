@@ -2,6 +2,7 @@ import { For, Show } from "solid-js";
 import { engines, kits, type LiveSynth } from "@plaything/sloop/sloop3";
 import type { Session } from "../session";
 import { Slider } from "./Controls";
+import { VoiceEditor } from "./VoiceEditor";
 import styles from "./Editor.module.css";
 
 export function SoundEditor(props: { session: Session; track: number }) {
@@ -127,6 +128,7 @@ export function SoundEditor(props: { session: Session; track: number }) {
         </Show>
       </div>
       <Show when={synth()}>
+        <VoiceEditor voice={() => synth()?.voice} edit={editSynth} />
         <div class={styles.parameters}>
           <For each={synth()?.parameters}>
             {(control) => {
