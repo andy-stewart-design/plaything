@@ -29,7 +29,7 @@ A [step lock](013-preserve-sounding-gestures.md) is a numeric playback override,
 
 ## Firmware implications
 
-The [detached score](../../packages/sloop/README.md#detached-sloop-3-scores) validates and copies descriptions. The [browser host](../../vendor/sloop3-fm1/browser/README.md#lfos) implements all six clock/rate combinations on Jacquard Scan, Bend, Ripple, Cut and Res. The [live adapter](../../packages/sloop/src/sloop3/commands.ts) compares descriptions by value and sends changes to the worklet.
+The [detached score](../../packages/instrument/README.md#detached-scores) validates and copies descriptions. The [browser host](../../vendor/sloop3-fm1/browser/README.md#lfos) implements all six clock/rate combinations on Jacquard Scan, Bend, Ripple, Cut and Res. The [live adapter](../../packages/instrument/src/commands.ts) compares descriptions by value and sends changes to the worklet.
 
 The host tracks elapsed frames and bars. Bar rates follow native sequencer time while playing and the current tempo while stopped. Play resets only the transport clock. Each triggered voice captures its own start time, which survives note-off and the voice-stealing fade. Pitch-only legato doesn't retrigger. Rewriting a route doesn't move any clock.
 

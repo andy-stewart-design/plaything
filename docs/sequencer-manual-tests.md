@@ -1,10 +1,10 @@
-# SLOOP 3 sequencer · manual tests
+# Plaything sequencer · manual tests
 
-Use the [sequencer app](../apps/sloop-sequencer/README.md), not the sound check. Start with **A1–A6** (about 10 minutes). The **B** tests isolate things that are easier to hear or see without the full demo playing.
+Use the [sequencer app](../apps/sequencer/README.md), not the sound check. Start with **A1–A6** (about 10 minutes). The **B** tests isolate things that are easier to hear or see without the full demo playing.
 
 **Before starting:** use a fresh browser profile or private window, or back up your scratchpad text first. Edits to the text save automatically. **Reset** replaces saved text with the demo, and reloading loses live grid edits. Start at low volume. Use stereo headphones for pan tests. **Escape** is Panic.
 
-All step numbers in the instructions are **UI numbers**: step **01** is `step(0)` in code. Track numbers are 1–8 in both. **Run** means the button or Cmd/Ctrl+Enter in the editor. The scratchpad runs JavaScript against a fresh `Score` called `sloop`; don't paste imports or TypeScript declarations.
+All step numbers in the instructions are **UI numbers**: step **01** is `step(0)` in code. Track numbers are 1–8 in both. **Run** means the button or Cmd/Ctrl+Enter in the editor. The scratchpad runs JavaScript against a fresh `Score` called `thing`; don't paste imports or TypeScript declarations.
 
 ## A. First pass
 
@@ -45,7 +45,7 @@ Use the demo text. Change the BPM in the first line to `40`, **Run** from stoppe
 
 ### A5 · Supersede, cancel and promote a queue
 
-For each row, start **stopped**, set the demo's first line to `sloop.set("bpm", 40)`, select **Next bar** and Run. Prepare `60` in the editor. Submit it near the beginning of a bar and check **Queued** before the next action.
+For each row, start **stopped**, set the demo's first line to `thing.set("bpm", 40)`, select **Next bar** and Run. Prepare `60` in the editor. Submit it near the beginning of a bar and check **Queued** before the next action.
 
 |     | Before the downbeat                                            | Pass                                                                                                |
 | --- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
@@ -68,8 +68,8 @@ These tests can be run independently. **Stop** before each one. For tests that s
 ### B1 · Rest locks and a sustained note across a bar
 
 ```js
-sloop.set("bpm", 60);
-const track = sloop.track(1);
+thing.set("bpm", 60);
+const track = thing.track(1);
 const synth = track.instrument("synth");
 synth.engine("analog", "INIT");
 track.set({ length: 8, division: "1/4", level: 50 });
@@ -86,8 +86,8 @@ synth.step(4).lock("pan", 63);
 ### B2 · Fill, ratchets, accent and swing
 
 ```js
-sloop.set("bpm", 80);
-const track = sloop.track(8);
+thing.set("bpm", 80);
+const track = thing.track(8);
 const kit = track.instrument("drums");
 kit.kit("909");
 track.set({ length: 4, division: "1/4", level: 55 });
@@ -102,8 +102,8 @@ kit.step(1).hit(42, { velocity: 48, condition: "fill", ratchet: 3 });
 ### B3 · Loop phase and a live edit during a wait
 
 ```js
-sloop.set("bpm", 60);
-const track = sloop.track(1);
+thing.set("bpm", 60);
+const track = thing.track(1);
 track.set({ length: 7, division: "1/16", level: 55 });
 track.instrument("synth").step(0).note(60);
 ```
@@ -138,8 +138,8 @@ track.instrument("synth").step(0).note(60);
 ### B6a · Send overrides in a fresh Run
 
 ```js
-sloop.set("bpm", 40);
-const track = sloop.track(2);
+thing.set("bpm", 40);
+const track = thing.track(2);
 track.set("sends", { reverb: 40 });
 const synth = track.instrument("synth");
 synth.engine("jacquard", "Vowel Pad");
@@ -162,7 +162,7 @@ console.log(track.sendOverrides, track.get("sends"));
 
 ### B8 · Change the selected instrument at the downbeat
 
-- [ ] **Demo:** set the first line to `sloop.set("bpm", 40)` and Run. Select track 01, step 01. Append `sloop.track(1).instrument("drums").kit("808")` to the editor. Choose **Next bar** and Run near the beginning of a bar.
+- [ ] **Demo:** set the first line to `thing.set("bpm", 40)` and Run. Select track 01, step 01. Append `thing.track(1).instrument("drums").kit("808")` to the editor. Choose **Next bar** and Run near the beginning of a bar.
 - [ ] Watch the selected editor through the swap. After the swap, add a kick on the new track 01 and check the original kit on track 04.
 
 **Pass:** The bass and its note editor stay active while Queued is visible. At the downbeat the bass row becomes an empty 808 kit, with pad controls instead of pitch and duration controls. The new hit goes to track 01 only. Playback continues without a stale-handle error. Unlike changing kind in the GUI, this explicit code assignment does not prompt for confirmation.
@@ -178,4 +178,4 @@ console.log(track.sendOverrides, track.get("sends"));
 
 Send the **test ID**, browser/OS, scratchpad text or demo edits, **expected vs. actual**, and whether it repeats after reload. For a timing issue, include BPM, division, selected track and step, whether **Queued** was visible, and what you heard versus what the grid showed. A short screen recording with audio is especially useful for clicks, missing attacks and boundary changes.
 
-For parameter ranges, presets and code examples, see the [SLOOP 3 TypeScript API](typescript-api.md).
+For parameter ranges, presets and code examples, see the [Plaything TypeScript API](typescript-api.md).

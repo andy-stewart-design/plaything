@@ -1,6 +1,6 @@
 # Bringing Loom synthesis engines into SLOOP
 
-[Research](README.md) · [Firmware comparison](sloop-vs-loom.md) · [Engine proposal](../decisions/010-extensible-synthesis-engines.md)
+[Research](README.md) · [Firmware comparison](sloop-vs-loom.md) · [Engine decision](../decisions/010-extensible-synthesis-engines.md)
 
 **Only Jacquard has been ported.** The other estimates describe integration work inferred from source, not measured schedules. They assume the browser target, representative presets and no hardware UI, card streaming or user sample manager.
 

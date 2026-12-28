@@ -14,7 +14,7 @@ An immediate edit or next-bar score swap should replace future events, not resta
 - **Voice allocation changes are local.** A change of mode or effective unison size invalidates the old held-note and slide bookkeeping. Keep the pattern, locks, sends and clock intact. A polyphony limit change instead governs future allocations. Glide, priority, detune and inactive settings don't restart notes. See [synth voice](../typescript-api.md#synth-voice).
 - **Slides combine a sounding source with an incoming destination.** Keep outgoing slide intent only while the owning sequenced mono voice is eligible under its latched gate. A destination must actually trigger, using the installed pattern's event and condition. Never infer a source from a preceding step in the incoming pattern, a skipped trigger, a live key or a released or stolen voice. An incoming event's `slide` describes its own outgoing intent, not how it arrives.
 
-The [imperative API](../instrument-api.md) describes an instrument, not app policy. Its callers decide what to edit, when to queue a score and how to present destructive operations. Audition is a separate live action, not a pattern edit or a source of sequenced slide intent. The apps are proofs of concept; the direction is code-first, not fidelity to either demo's UI. [ADR 009](009-sloop-3-migration.md) remains proposed.
+The [imperative API](../instrument-api.md) describes an instrument, not app policy. Its callers decide what to edit, when to queue a score and how to present destructive operations. Audition is a separate live action, not a pattern edit or a source of sequenced slide intent. The apps are proofs of concept; the direction is code-first, not fidelity to either demo's UI.
 
 ## Consequences and alternatives
 

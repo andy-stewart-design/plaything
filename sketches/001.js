@@ -1,6 +1,6 @@
-sloop.set("bpm", 130);
+thing.set("bpm", 130);
 
-const bassTrack = sloop.track(1);
+const bassTrack = thing.track(1);
 bassTrack.set({ level: 100, mute: false });
 const bass = bassTrack.instrument("synth");
 
@@ -14,7 +14,7 @@ bass.step(8).note(41, { duration: 2 });
 bass.step(11).note(39);
 bass.step(14).note(43);
 
-const leadTrack = sloop.track(3);
+const leadTrack = thing.track(3);
 leadTrack.set({ level: 85, mute: false, length: 16, division: "1/16" });
 const lead = leadTrack.instrument("synth");
 lead.engine("analog", "fat lead");
@@ -29,7 +29,7 @@ lead.step(10).note(77);
 lead.step(12).note(72);
 lead.step(15).note(70, { slide: true });
 
-const drumTrack = sloop.track(4);
+const drumTrack = thing.track(4);
 drumTrack.set({ level: 70, mute: false });
 const drums = drumTrack.instrument("drums");
 drums.kit("house");

@@ -1,26 +1,26 @@
-# SLOOP 3 TypeScript API
+# Plaything TypeScript API
 
-Public entry point: [`@plaything/sloop/sloop3`](../packages/sloop/src/sloop3/index.ts). This reference covers the instrument used by both Plaything apps.
+Public entry point: [`@plaything/instrument`](../packages/instrument/src/index.ts). Both Plaything apps use this API with SLOOP 3 firmware.
 
 [Quick tests](#quick-tests) · [Settings](#settings) · [Instruments](#tracks-and-instruments) · [Voice](#synth-voice) · [Steps](#steps-and-events) · [Locks](#step-locks) · [Modulation](#modulation) · [Live playback](#live-playback) · [Monitoring](#monitoring-and-errors) · [Sound catalog](#sound-catalog) · [Type exports](#type-exports)
 
 ## Quick tests
 
-**What does `sloop` mean here?** The apps use the same name for two different objects.
+**What does `thing` mean here?** The apps use the same name for two different objects.
 
-| Where                                                     | Object                                                 | What you can do                                                                                 |
-| --------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| [Sequencer scratchpad](../apps/sloop-sequencer/README.md) | `sloop` is a fresh `Score` on every Run                | Write synchronous JavaScript. No imports or TypeScript annotations. The app applies the result. |
-| [Sound-check console](../apps/sloop-poc/README.md)        | `window.sloop` is a live `Sloop` after **Start audio** | Edit the running instrument, audition sounds, control playback and inspect meters.              |
-| TypeScript app                                            | You create a `Score`, a `Sloop`, or both               | Prepare scores without audio. Create a player only when you need to hear them.                  |
+| Where                                                | Object                                                     | What you can do                                                                                 |
+| ---------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [Sequencer scratchpad](../apps/sequencer/README.md)  | `thing` is a fresh `Score` on every Run                    | Write synchronous JavaScript. No imports or TypeScript annotations. The app applies the result. |
+| [Sound-check console](../apps/sound-check/README.md) | `window.thing` is a live `Plaything` after **Start audio** | Edit the running instrument, audition sounds, control playback and inspect meters.              |
+| TypeScript app                                       | You create a `Score`, a `Plaything`, or both               | Prepare scores without audio. Create a player only when you need to hear them.                  |
 
 ### Sequencer: test a note and a lock on a rest
 
-Save a copy of any scratchpad text you want to keep before pasting. The editor saves text automatically but never runs it on load. **Run** (Cmd/Ctrl+Enter) executes trusted JavaScript in the page. While stopped, the app applies the resulting score and starts playback. **Play** alone plays the current grid without evaluating the editor.
+Save a copy of any scratchpad text you want to keep before pasting. The editor saves text automatically but never runs it on load. **Run** (Cmd/Ctrl+Enter) executes trusted JavaScript in the page. While stopped, the app applies the resulting score and starts playback. **Play** alone plays the current grid without evaluating the editor. If evaluation fails, check the reported error and edit the script before running again. `thing` is a detached score, so leave live audition and transport calls out of the scratchpad.
 
 ```js
-sloop.set("bpm", 90);
-const track = sloop.track(1);
+thing.set("bpm", 90);
+const track = thing.track(1);
 track.set({ length: 4, division: "1/4", level: 55 });
 const synth = track.instrument("synth");
 synth.engine("analog", "INIT");
@@ -38,7 +38,7 @@ To test replacement, change `-64` to `63` and Run again while playing. With **Ne
 After **Start audio**, run this in the browser console. The app starts with a kit on track 8.
 
 ```js
-const slot = window.sloop.track(8);
+const slot = window.thing.track(8);
 const kit = slot.instrument();
 if (kit.kind === "drums") kit.hit(38, 72);
 console.log(slot.events); // Still empty on a fresh sound check.
@@ -49,37 +49,37 @@ console.log(slot.events); // Still empty on a fresh sound check.
 ### TypeScript: prepare a score and start audio
 
 ```ts
-import { Score, Sloop } from "@plaything/sloop/sloop3";
+import { Score, Plaything } from "@plaything/instrument";
 
 const score = new Score();
 score.track(8).instrument("drums").step(0).hit(36, { velocity: 72 });
 
 // Call once from a click or key gesture on HTTPS or localhost.
 export async function start() {
-  const player = await Sloop.create({ monitorCpu: true });
-  player.set("master", 0.5);
-  player.apply(score);
-  player.play();
-  return player; // Keep this instance. Call await player.dispose() on teardown.
+  const thing = await Plaything.create({ monitorCpu: true });
+  thing.set("master", 0.5);
+  thing.apply(score);
+  thing.play();
+  return thing; // Keep this instance. Call await thing.dispose() on teardown.
 }
 ```
 
 ## Settings
 
-`Score` is editable data without audio. `Sloop` owns audio and exposes the same editing operations on its live tracks. For either object, `get()` returns that object's settings, **not** a complete score. `get(key)` reads one value. `set(key, value)` and `set({ ... })` update only the named fields. Setters return `void`; don't chain them.
+`Score` is editable data without audio. `Plaything` owns audio and exposes the same editing operations on its live tracks. For either object, `get()` returns that object's settings, **not** a complete score. `get(key)` reads one value. `set(key, value)` and `set({ ... })` update only the named fields. Setters return `void`; don't chain them.
 
-| Key      | Available on     | Accepted value                                          | Default                  |
-| -------- | ---------------- | ------------------------------------------------------- | ------------------------ |
-| `bpm`    | `Score`, `Sloop` | Integer 40–240                                          | `90`                     |
-| `swing`  | `Score`, `Sloop` | Integer 0–100                                           | `0`                      |
-| `master` | `Sloop`          | Linear gain 0–2; `1` is unity                           | `10 ** (2 / 20)` (+2 dB) |
-| `fill`   | `Sloop`          | Boolean controlling `"fill"` and `"notFill"` conditions | `false`                  |
+| Key      | Available on         | Accepted value                                          | Default                  |
+| -------- | -------------------- | ------------------------------------------------------- | ------------------------ |
+| `bpm`    | `Score`, `Plaything` | Integer 40–240                                          | `90`                     |
+| `swing`  | `Score`, `Plaything` | Integer 0–100                                           | `0`                      |
+| `master` | `Plaything`          | Linear gain 0–2; `1` is unity                           | `10 ** (2 / 20)` (+2 dB) |
+| `fill`   | `Plaything`          | Boolean controlling `"fill"` and `"notFill"` conditions | `false`                  |
 
-`score.replace(otherScore)` copies the entire detached score into `score`. It doesn't link the two objects or play anything. Use `player.apply(score)` for a live player.
+`score.replace(otherScore)` copies the entire detached score into `score`. It doesn't link the two objects or play anything. Use `thing.apply(score)` for a live player.
 
 ### Track settings
 
-`score.track(n)` returns a `Track`; `player.track(n)` returns a `LiveTrack`. Both use **1–8**. The track owns timing, mixer settings, sends, sound and pattern data.
+`score.track(n)` returns a `Track`; `thing.track(n)` returns a `LiveTrack`. Both use **1–8**. The track owns timing, mixer settings, sends, sound and pattern data.
 
 | Key        | Accepted value                                                                    | Default                |
 | ---------- | --------------------------------------------------------------------------------- | ---------------------- |
@@ -129,7 +129,7 @@ Slots 1–7 start as synths and 8 as drums. Any slot can be either. Asking for t
 Every synth has a `voice` handle on both a detached score and a live player. Load the preset first: it supplies all six voice settings. For example, turn the normally monophonic Acid 303 into a chord sound in the scratchpad:
 
 ```js
-const synth = sloop.track(1).instrument("synth");
+const synth = thing.track(1).instrument("synth");
 synth.engine("analog", "Acid 303");
 synth.voice.set({ mode: "poly", voices: 6, glide: 0 });
 synth.step(0).note([60, 64, 67], { duration: 4 });
@@ -164,7 +164,7 @@ Sound names, synth parameter keys and lock keys are trimmed and case-insensitive
 The 32 synthesized kits have `drums.editable === true`. ACOUSTIC, DEEP, TIGHT, BRIGHT and DUST use samples: hits work but `pad()`, `get()` and `set()` throw. The same edits work in a detached score, the scratchpad and a live player.
 
 ```js
-const drums = sloop.track(8).instrument("drums");
+const drums = thing.track(8).instrument("drums");
 drums.kit("808");
 const kick = drums.pad(36);
 console.log(drums.parameters, kick.parameters);
@@ -245,7 +245,7 @@ A lock doesn't replace the assigned value. LFOs and envelopes keep advancing und
 **Scratchpad:** inspect the assigned motion and a temporary override without needing a live player.
 
 ```js
-const synth = sloop.track(1).instrument("synth");
+const synth = thing.track(1).instrument("synth");
 synth.engine("jacquard", "Vowel Pad");
 synth.set({
   cutoff: { type: "lfo", wave: "sine", range: [20, 100], bars: 4 },
@@ -269,17 +269,17 @@ console.log(synth.get("cutoff"), synth.step(0).locks);
 
 ## Live playback
 
-`Sloop.create(options?: { monitorCpu?: boolean }): Promise<Sloop>` creates a player. CPU monitoring defaults to `false`. Creation starts the audio connection, **not** the sequencer. A live player has the editing API above, plus:
+`Plaything.create(options?: { monitorCpu?: boolean }): Promise<Plaything>` creates a player. CPU monitoring defaults to `false`. Creation starts the audio connection, **not** the sequencer. A live player has the editing API above, plus:
 
 | Call                                                           | Behaviour                                                                                           |
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `player.apply(score)`                                          | Copy a complete score immediately and cancel any pending replacement.                               |
-| `player.apply(score, { quantize: "bar" })`                     | While playing, queue a snapshot for the next global 4/4 downbeat. While stopped, apply immediately. |
-| `player.play()`                                                | Start from zero. No effect if already playing.                                                      |
-| `player.stop()`                                                | Stop the sequence and release sequenced notes. Live keys and effect tails can continue.             |
-| `player.panic()`                                               | Stop and silence voices and effects, even if already stopped.                                       |
-| `player.resetLoudness()`                                       | Reset loudness measurement without interrupting playback.                                           |
-| `await player.dispose()`                                       | Close the audio connection and discard pending work. Don't reuse the player or its handles.         |
+| `thing.apply(score)`                                           | Copy a complete score immediately and cancel any pending replacement.                               |
+| `thing.apply(score, { quantize: "bar" })`                      | While playing, queue a snapshot for the next global 4/4 downbeat. While stopped, apply immediately. |
+| `thing.play()`                                                 | Start from zero. No effect if already playing.                                                      |
+| `thing.stop()`                                                 | Stop the sequence and release sequenced notes. Live keys and effect tails can continue.             |
+| `thing.panic()`                                                | Stop and silence voices and effects, even if already stopped.                                       |
+| `thing.resetLoudness()`                                        | Reset loudness measurement without interrupting playback.                                           |
+| `await thing.dispose()`                                        | Close the audio connection and discard pending work. Don't reuse the player or its handles.         |
 | `liveSynth.noteOn(midi, velocity?)`, `liveSynth.noteOff(midi)` | Play and release a live key on its original slot.                                                   |
 | `liveDrums.hit(midi, velocity?)`                               | Audition a supported pad on the current kit.                                                        |
 
@@ -292,24 +292,24 @@ Live velocity defaults to 100, range 1–127. Live input doesn't write events. S
 `apply` never starts or restarts playback. It copies BPM, swing and all eight slots, **not** `master` or `fill`. Later edits to the source score don't change the copy. A waiting score replaces the complete live score, including intervening grid edits. Both `apply` and `score.replace(other)` copy the incoming send override map wholesale. In particular, a fresh scratchpad Run that omits an override uses the incoming sound’s default when it takes effect.
 
 ```ts
-import { Score, type Sloop } from "@plaything/sloop/sloop3";
+import { Score, type Plaything } from "@plaything/instrument";
 
-export function queueChange(player: Sloop, original: Score) {
+export function queueChange(thing: Plaything, original: Score) {
   const next = new Score();
   next.replace(original);
   next.track(1).set("pan", 32);
-  player.apply(next, { quantize: "bar" });
+  thing.apply(next, { quantize: "bar" });
   next.track(1).set("pan", -32); // Does not change the submitted snapshot.
 }
 ```
 
 - Only one score can wait. The latest successful submission wins. A failed scratchpad evaluation submits nothing. **Stop and Panic promote** the pending score without restarting playback.
-- While waiting, reads still describe the active score. Listen for `change` and check `player.queued`; the live model switches when the audio thread acknowledges the bar swap.
+- While waiting, reads still describe the active score. Listen for `change` and check `thing.queued`; the live model switches when the audio thread acknowledges the bar swap.
 - Track loops keep their phase. On unchanged sounds, sounding gates and triggered repeats keep their timing even across division changes. Current-step locks reconcile immediately. Slide needs an actual sounding source; the incoming score supplies the destination. Muting, changing presets, changing voice mode or effective unison size, or converting a slot cancels that slot's repeats.
 
 ## Monitoring and errors
 
-`Sloop` extends `EventTarget`. Use `addEventListener` / `removeEventListener` and read the current properties in the listener. Reports describe rendered audio, not a clock for scheduling events.
+`Plaything` extends `EventTarget`. Use `addEventListener` / `removeEventListener` and read the current properties in the listener. Reports describe rendered audio, not a clock for scheduling events.
 
 | Event       | What to read                                                                                                                                                                         |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -317,16 +317,16 @@ export function queueChange(player: Sloop, original: Score) {
 | `transport` | `playing: boolean` and `positions: number[]`. `positions[0]` is track 1. Values are zero-based steps or `-1` when inactive.                                                          |
 | `meters`    | `meters: Meters \| undefined`. `voices`, `left` and `right` (`peak`, `hold`), `reduction` in dB, `momentary`, `shortTerm`, `integrated` in LUFS, and `truePeak`.                     |
 | `cpu`       | `cpu: CpuLoad \| undefined` with monitoring enabled. `average` and `peak` are percentages of the render budget, `overruns` is cumulative, and `coarse` flags a low-resolution clock. |
-| `error`     | `ErrorEvent.message` for an audio failure after startup. The player disposes itself; create a fresh instance to retry. Startup failures reject `Sloop.create()` instead.             |
+| `error`     | `ErrorEvent.message` for an audio failure after startup. The player disposes itself; create a fresh instance to retry. Startup failures reject `Plaything.create()` instead.         |
 
-Meters and CPU readings start as `undefined`. **Sound-check console:** inspect them after starting audio with `console.log(window.sloop.meters, window.sloop.cpu)`.
+Meters and CPU readings start as `undefined`. **Sound-check console:** inspect them after starting audio with `console.log(window.thing.meters, window.thing.cpu)`.
 
 ## Sound catalog
 
 The module exports `engines` (each has `name` and `presets`), `kits` (names), `pads` (`[midi, label]` pairs) and `divisions` (strings). The tables below list all 14 engines, 172 synth presets, 37 kits and 16 pads. In TypeScript you can inspect them directly:
 
 ```ts
-import { engines, kits, pads, divisions } from "@plaything/sloop/sloop3";
+import { engines, kits, pads, divisions } from "@plaything/instrument";
 
 console.log(engines.find((engine) => engine.name === "JACQUARD")?.presets);
 console.log(kits, pads, divisions);
@@ -391,7 +391,7 @@ Use the engine name and one of its listed presets with `synth.engine(name, prese
 
 ## Type exports
 
-Use `import type { NoteOptions, TrackEvent } from "@plaything/sloop/sloop3"` for types. `Score` and `Sloop` are classes, so each is both a value and a type.
+Use `import type { NoteOptions, TrackEvent } from "@plaything/instrument"` for types. `Score` and `Plaything` are classes, so each is both a value and a type.
 
 | Area                      | Exported types                                                                                                                               |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |

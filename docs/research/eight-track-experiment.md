@@ -1,6 +1,6 @@
 # Eight tracks in one SLOOP 3 instance
 
-[Research](README.md) · Standalone experiment · [Track-layout proposal](../decisions/011-eight-assignable-tracks.md)
+[Research](README.md) · Standalone experiment · [Track-layout decision](../decisions/011-eight-assignable-tracks.md)
 
 **Result:** All eight tracks could play synths, kits or a mixture, with independent clocks. No second DSP, JavaScript scheduler or larger voice pool was needed. This was the pre-Jacquard build of `sloop3-poc`, not Plaything's packaged firmware.
 
@@ -38,7 +38,7 @@ Before migrating, test [bar-aligned replacement](../decisions/006-pattern-buffer
 
 ## Follow-up: Plaything's packaged player
 
-This is a separate measurement of `@plaything/sloop/sloop3` at Plaything `93b524b` with the browser fork checked out at `e227816`, not the standalone POC. The [playback tests](../../packages/sloop/src/__tests__/sloop3-playback.test.ts) compare both stereo channels from the public API against a second instance of the packaged renderer driven directly. All 172 synth presets and 37 × 16 kit lanes matched exactly. Fractional gates, a wrapped early note and two independent kit clocks also matched manual triggers at the expected 64-frame blocks. This verifies the TypeScript translation, not an independent synthesis implementation.
+This is a separate measurement of the packaged SLOOP 3 player at Plaything `93b524b` with the browser fork checked out at `e227816`, not the standalone POC. The [playback tests](../../packages/instrument/src/__tests__/playback.test.ts) compare both stereo channels from the public API against a second instance of the packaged renderer driven directly. All 172 synth presets and 37 × 16 kit lanes matched exactly. Fractional gates, a wrapped early note and two independent kit clocks also matched manual triggers at the expected 64-frame blocks. This verifies the TypeScript translation, not an independent synthesis implementation.
 
 **Measured:** A local Chromium 147 AudioWorklet ran a production bundle at 44.1 kHz and 120 BPM. Each test used eight slots, all three sends and 22 immediate score applications alternating pan over about 5.5 seconds. The browser harness loaded the bundled worklet via a Blob URL. Both runs reached 32 voices and reported zero render overruns.
 

@@ -1,6 +1,6 @@
 # Jacquard inside SLOOP 3
 
-[Research](README.md) · Standalone experiment · [Engine proposal](../decisions/010-extensible-synthesis-engines.md)
+[Research](README.md) · Standalone experiment · [Engine decision](../decisions/010-extensible-synthesis-engines.md)
 
 **The raw oscillator matched Loom. The complete instrument is an adaptation.** The distinction matters: an oscillator test can pass while a favorite pad moves differently, feeds a different reverb or has a different perceived level.
 

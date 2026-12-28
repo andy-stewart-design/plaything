@@ -1,6 +1,6 @@
 # Modulation: what moves a parameter, and when?
 
-[Research](README.md) · [Jacquard experiment](jacquard-experiment.md) · [Parameter-value proposal](../decisions/012-modulation-as-parameter-values.md)
+[Research](README.md) · [Jacquard experiment](jacquard-experiment.md) · [Parameter-value decision](../decisions/012-modulation-as-parameter-values.md)
 
 A static value answers “where is the knob?” A signal also answers “which clock or note moves it?” That distinction matters when a player holds C, adds G later and changes the tempo.
 
@@ -12,28 +12,12 @@ A static value answers “where is the knob?” A signal also answers “which c
 
 ## Observed in the POC
 
-This runs against the standalone `src/sloop.ts`, **not** Plaything's current package:
-
-```ts
-import { Sloop, envelope, sine, triangle } from "./src/sloop.ts";
-
-const pad = new Sloop().track(1);
-pad.engine("jacquard");
-pad.preset("Vowel Pad");
-
-const sweep = sine().slow(4);
-pad.scan(sweep.range(20, 100));
-pad.cutoff(sweep.range(110, 40));
-pad.resonance(triangle().hz(0.3).range(5, 45));
-pad.set("bend", envelope({ attack: 0.2, decay: 1, sustain: 0.4 }).range(0, 55));
-```
-
-The first two signals follow the same clock in opposite directions. Sharing here means **equal phase from equal timing**, not a mutable oscillator object or a guarantee that the engine evaluates it only once. Each new note gets its own Bend envelope. A later note doesn't restart the first note's attack.
+The standalone POC used a four-bar sine to sweep Scan and Cut in opposite directions, a 0.3 Hz triangle on Res and a per-note envelope on Bend. Sharing here means **equal phase from equal timing**, not a mutable oscillator object or a guarantee that the engine evaluates it only once. Each new note gets its own Bend envelope. A later note doesn't restart the first note's attack.
 
 | Source        | Timing in the experiment                                                                                                                                                                                     |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Number        | Replaces the signal. Even `pad.cutoff(pad.get("cutoff"))` removes motion. `get` returns the static base; `modulation` returns a description, not the instantaneous output.                                   |
-| Bar LFO       | `slow(4)` means four 4/4 bars per cycle, not four cycles per bar. Follows the native clock and tempo, restarts on Play and continues at the current tempo for stopped auditions.                             |
+| Number        | Replaces the signal. Writing back the static base removed motion; the POC inspected the motion description separately from the base and did not report instantaneous output.                                 |
+| Bar LFO       | The sweep used four 4/4 bars per cycle. Follows the native clock and tempo, restarts on Play and continues at the current tempo for stopped auditions.                                                       |
 | Hz LFO        | Cycles per second of rendered audio, independent of tempo and transport restart. Equal frequencies use a common time origin.                                                                                 |
 | Note envelope | Per-voice attack, decay, sustain and release. Loop repeats attack, decay to sustain, and release without a sustain hold. Note-off releases from the current value. The amp envelope still limits audibility. |
 

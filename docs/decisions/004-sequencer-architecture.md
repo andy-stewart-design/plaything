@@ -4,9 +4,9 @@
 
 ## Decision
 
-**TypeScript decides what to play. SLOOP decides when to play it.**
+**TypeScript decides what to play. SLOOP 3 decides when to play it.**
 
-The grid and JavaScript scratchpad use the [instrument API](003-typescript-api-boundary.md) to prepare concrete steps. SLOOP’s native sequencer advances each track against rendered audio frames and executes note gates, ties, slides, ratchets and parameter locks. We use this clock for [bar-aligned score changes](006-pattern-buffering.md) too.
+The grid and JavaScript scratchpad use the [instrument API](003-typescript-api-boundary.md) to prepare concrete steps. SLOOP 3’s native sequencer advances each track against rendered audio frames and executes note gates, slides, ratchets and parameter locks. We use this clock for [bar-aligned score changes](006-pattern-buffering.md) too.
 
 This division works without a second scheduler or a particular composition language. The proposed [Fluid composition IR](005-fluid-and-intermediate-representation.md) could produce the same steps.
 
@@ -24,10 +24,9 @@ A lookahead scheduler can be just as precise if events arrive in time. The reaso
 
 Earlier Fluid work already derived step grids from patterns before compiling timed events. The issue is whether SLOOP can represent the resulting timing, not whether a grid is inherently too restrictive.
 
-- Current capacity: 1–64 steps per track, four notes per synth step, 24 distinct step/parameter locks per track. These are potential firmware changes, not promises to expand the limits.
-- A chord shares step timing. A tie extends the preceding group. Holding C for seven steps while adding G on step five with its own independent release is **not** equivalent to a sequence of chord steps and ties. Switching the synth to polyphonic mode does not fix this.
-- With the [sequenced arpeggiator](../../packages/sloop/README.md#sequenced-arpeggiator) enabled, each note step supplies a held chord to the native arp. Ties extend it and rests release it. This input is separate from live keys and the arp runs at its own subdivision of the firmware clock.
-- The [transport reports](../../packages/sloop/README.md#transport-and-state) show what has already rendered. They are useful for display, not for triggering notes or detecting every loop boundary.
+- Each pitch or pad is an [independent event](009-sloop-3-migration.md#editing-a-score) with its own timing and condition. A synth pitch can sustain while another starts and releases independently; whether both sound depends on the patch and voice budget.
+- Patterns hold up to 128 steps and 128 events per track. The grid is a basis for fractional timing, not a requirement that all events on the same step play together.
+- Transport reports show what has already rendered. They are useful for display, not for triggering notes or detecting every loop boundary.
 
 ## Open questions and reasons to revisit
 

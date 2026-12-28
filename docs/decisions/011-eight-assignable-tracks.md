@@ -8,9 +8,9 @@ With a single dedicated drum track, all 16 pads share one clock. A second kit wi
 
 ## Decision
 
-For the [SLOOP 3 migration](009-sloop-3-migration.md), address **eight stable slots**, numbered 1–8 in TypeScript and 0–7 in firmware. Start with seven synths and a kit on track 8. No slot is permanently reserved. A kit is one instrument with 16 lanes, not 16 tracks.
+Address **eight stable slots**, numbered 1–8 in TypeScript and 0–7 in firmware. Start with seven synths and a kit on track 8. No slot is permanently reserved. A kit is one instrument with 16 lanes, not 16 tracks.
 
-The [browser host](../../vendor/sloop3-fm1/browser/README.md) implements this layout; hardware retains its original five sequencer tracks. The following are implications for the proposed API, editor and score migration, not features of the current SLOOP 2 apps:
+The [browser host](../../vendor/sloop3-fm1/browser/README.md) implements this layout; hardware retains its original five sequencer tracks. The [instrument API](../instrument-api.md) exposes these rules:
 
 - `track.instrument()` inspects the current `Synth | Drums` without changing it. `track.instrument("synth")` and `track.instrument("drums")` select the kind and return the corresponding typed handle. Requesting the current kind is idempotent: no preset reload, event removal or reset of sound edits.
 - The track owns the pattern; the instrument determines how to edit it. A synth exposes `engine(name, preset?)`, `preset(name)`, parameters and `step(i).note(...)`. Drums expose `kit(name)` and `step(i).hit(...)`. Invalidate old instrument and step handles on reassignment. TypeScript distinguishes the two interfaces but cannot detect a change made through another handle.
@@ -27,4 +27,4 @@ Four synths plus drums matched the original SLOOP 3 host. Seven plus a fixed kit
 
 ## Open questions and when to revisit
 
-The [new interface](../instrument-api.md) uses explicit slots. Whether to retain the old `.drums` alias for saved scripts is a migration question. Never silently retarget it to another kit or convert a synth just to inspect it. Verify editor selection, held-key ownership, kit audition and boundary swaps with zero, one and multiple kits. Revisit the layout if dense arrangements or staged scores exceed the audio budget.
+Revisit the layout if dense arrangements or staged scores exceed the audio budget.

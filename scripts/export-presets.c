@@ -1,103 +1,181 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* factory.json is derived from the GPL-3.0-only SLOOP firmware. */
-#define main hostsim_main
-#include "hostsim.c"
-#undef main
+#include "controls.h"
+#include "jacquard_presets.h"
+#include "reference.h"
+#include "app/engdesc.h"
+#include "app/presets.h"
+#include "app/xbank.h"
+#include <stdio.h>
+#include <string.h>
 
-static void json_string(const char *s)
+static void str(const char *s)
 {
     putchar('"');
-    for (; *s; s++) {
+    for (; *s; ++s) {
         unsigned char c = (unsigned char)*s;
-        if (c == '"' || c == '\\')
-            putchar('\\');
-        if (c < 32)
-            printf("\\u%04x", (unsigned)c);
-        else
-            putchar(c);
+        if (c < 32) printf("\\u%04x", (unsigned)c);
+        else { if (c == '"' || c == '\\') putchar('\\'); putchar(c); }
     }
     putchar('"');
 }
 
-static void print_control(unsigned id, const param_desc_t *d)
+static const pdesc common[] = {
+    [SP_ATK] = {"ATK", PF_TIME, 0, 0}, [SP_DEC] = {"DEC", PF_TIME, 0, 0},
+    [SP_SUS] = {"SUS", PF_PCT, 0, 0}, [SP_REL] = {"REL", PF_TIME, 0, 0},
+    [SP_TRIM] = {"TRIM", PF_DB, 0, 0},
+};
+
+static const char *const tables[] = {
+    "Shapes", "Nasal", "Grit", "Vocal", "Spiral", "Fold", "Octaves", "Glass", "Chirp",
+};
+static const char *const filters[] = {"OFF", "LP12", "LP24", "LADDER"};
+static const pdesc jacquard_controls[] = {
+    {"TABLE", PF_LIST, 9, tables}, {"SCAN", PF_NUM, 0, 0},
+    {"BEND", PF_NUM, 0, 0}, {"RIPPLE", PF_NUM, 0, 0},
+    {"CUT", PF_CUT, 0, 0}, {"RES", PF_NUM, 0, 0},
+    {"FILTER", PF_LIST, 4, filters}, {"DRIVE", PF_NUM, 0, 0},
+};
+
+_Static_assert(VM_POLY == 0 && VM_MONO == 1 && VM_LEGATO == 2 && VM_UNISON == 3,
+               "Native voice modes must match the catalog order");
+_Static_assert(PR_LAST == 0 && PR_LOW == 1 && PR_HIGH == 2,
+               "Native note priorities must match the catalog order");
+
+static void print_voice(const gb_patch *p)
 {
-    printf("    {\"id\":%u,\"label\":", id);
-    json_string(d->label);
-    printf(",\"min\":%d,\"max\":%d", d->min, d->max);
-    if (d->fmt == F_ENUM || (d->fmt == F_INT && d->names)) {
-        int first = d->fmt == F_ENUM ? d->min : 0;
-        fputs(",\"options\":[", stdout);
-        for (int i = first; d->fmt == F_ENUM ? i <= d->max : d->names[i] != NULL; i++) {
-            if (i != first)
-                putchar(',');
-            json_string(d->names[i]);
-        }
-        putchar(']');
-    }
-    putchar('}');
+    printf(",\"voice\":[%d,%d,%d,%d,%d,%d]", gb_vmode(p->p), p->poly,
+           gb_pv(p->p, SP_GLIDE), gb_pv(p->p, SP_GLMODE), gb_prio(p->p), gb_pv(p->p, SP_DETUNE));
 }
 
-/* LOFI, PHYS and NOISE rename controls based on one of the first two
- * selectors. Ask the firmware for those overrides rather than duplicating
- * its mode tables in the browser. */
-static void print_variants(const engine_t *engine)
+static void print_sends(int chorus, int delay, int reverb)
 {
-    int first = 1;
-    if (!engine->desc) return;
-    track_t *t = &trk[0];
-    for (unsigned key = P_E0; key <= P_E1; key++) {
-        const param_desc_t *selector = &engine->edit[key - P_E0];
-        if (selector->fmt != F_ENUM) continue;
-        t->p[P_E0] = t->p[P_E1] = 0;
-        for (int value = selector->min; value <= selector->max; value++) {
-            t->p[key] = value;
-            for (unsigned id = P_E0; id <= P_E7; id++) {
-                const param_desc_t *d = engine->desc(t, id - P_E0);
-                if (!d) continue;
-                if (!first) puts(",");
-                first = 0;
-                printf("    {\"key\":%u,\"value\":%d,\"control\":", key, value);
-                print_control(id, d);
-                putchar('}');
-            }
+    printf(",\"sends\":[%d,%d,%d]", chorus, delay, reverb);
+}
+
+static void print_routes(const jacquard_recipe *recipe)
+{
+    printf(",\"routes\":[");
+    for (int i = 0, sep = 0; i < JACQUARD_MAX_ROUTES; ++i) {
+        const jacquard_route *route = &recipe->routes[i];
+        if (!route->id) continue;
+        const Modulation *m = &route->source;
+        printf("%s[%d,%d,%.6g,%.6g,%.6g,%.6g,%.6g,%.6g,%.6g,%d]", sep++ ? "," : "",
+               route->id, m->kind, m->low, m->high, m->period, m->attack, m->decay,
+               m->sustain, m->release, m->loop);
+    }
+    putchar(']');
+}
+
+static int print_kit_patch(int index, const gb_dkit *kit)
+{
+    gb_dsnd pads[16];
+    uint8_t packed[XB_KIT_LEN], checked[XB_KIT_LEN], crush;
+    for (int pad = 0; pad < 16; ++pad) {
+        pads[pad] = gb_dsnds[kit->s[pad]];
+        if (pads[pad].note16 >= 128 * 16) {
+            fprintf(stderr, "Invalid pitch in kit preset %d, pad %d\n", index, pad);
+            return 0;
         }
     }
+    xb_kit_pack(pads, kit->crush, packed);
+    /* Unpacking normalizes invalid fields; reject rather than export a changed kit. */
+    xb_kit_unpack(packed, pads, &crush);
+    xb_kit_pack(pads, crush, checked);
+    if (memcmp(packed, checked, sizeof packed) != 0) {
+        fprintf(stderr, "Invalid packed drum patch for preset %d\n", index);
+        return 0;
+    }
+    printf(",\"patch\":[");
+    for (size_t i = 0; i < sizeof packed; ++i) printf("%s%u", i ? "," : "", (unsigned)packed[i]);
+    putchar(']');
+    return 1;
 }
 
 int main(void)
 {
+    static gb_sound s;
+    int nsynth = 0, nkits = 0, njacquard = 0;
+    if (gb_npresets + 1 != JACQUARD_FIRST) return 1;
     puts("{\"engines\":[");
-    for (unsigned e = 0; e < NENGINES; e++) {
-        const engine_t *engine = ENGINES[e];
-        fputs("  {\"name\":", stdout);
-        json_string(engine->name);
-        puts(",\"controls\":[");
-        for (unsigned id = P_E0; id <= P_E7; id++) {
-            print_control(id, &engine->edit[id - P_E0]);
-            puts(id == P_E7 ? "" : ",");
+    for (int e = 0, sep = 0; e < ENG_N; ++e) {
+        if (e == ENG_DRUM) continue;
+        if (sep++) puts(",");
+        int jacquard = e == ENG_JACQUARD;
+        const pdesc *labels = jacquard ? jacquard_controls : gb_edesc[e].p;
+        printf("  {\"name\":"); str(jacquard ? "JACQUARD" : gb_edesc[e].name); puts(",\"controls\":[");
+        for (int id = 0, csep = 0; id <= SP_TRIM; ++id) {
+            gb_pd d = control_range(e, id);
+            if (d.min == d.max) continue;
+            const pdesc *label = id < SP_ATK ? &labels[id] : &common[id];
+            if (!label->name || !label->name[0]) return 1;
+            if (csep++) puts(",");
+            printf("    {\"id\":%d,\"name\":", id); str(label->name);
+            printf(",\"min\":%d,\"max\":%d", d.min, d.max);
+            if (label->fmt == PF_LIST) {
+                printf(",\"options\":[");
+                for (int j = d.min; j <= d.max; ++j) {
+                    if (j < 0 || j >= label->n) return 1;
+                    if (j != d.min) putchar(',');
+                    str(label->ch[j]);
+                }
+                putchar(']');
+            }
+            putchar('}');
         }
-        printf("  ],\"variants\":[");
-        print_variants(engine);
-        puts("],\"presets\":[");
-        for (unsigned pi = 0; pi < engine->npresets; pi++) {
-            host_tracks_init();
-            host_preset(&trk[0], e, pi);
-            fputs("    {\"name\":", stdout);
-            json_string(engine->presets[pi].name);
-            fputs(",\"p\":[", stdout);
-            for (unsigned id = 0; id < P_COUNT; id++)
-                printf("%s%d", id ? "," : "", trk[0].p[id]);
-            puts(pi + 1 == engine->npresets ? "]}" : "]},");
+        puts("\n  ],\"presets\":[");
+        int end = jacquard ? JACQUARD_FIRST + JACQUARD_COUNT : gb_npresets + 1;
+        for (int i = jacquard ? JACQUARD_FIRST : 0, psep = 0; i < end; ++i) {
+            const jacquard_recipe *recipe = jacquard_preset(i);
+            int reference = i == gb_npresets;
+            if (recipe) {
+                ++njacquard;
+                jacquard_patch(&s.trk[0].patch, recipe);
+            } else if (reference) {
+                if (e != ENG_VA) continue;
+                reference_patch(&s.trk[0].patch);
+            } else {
+                if (gb_presets[i].engine != e) continue;
+                ++nsynth;
+                preset_apply(&s, 0, i);
+            }
+            const gb_patch *p = &s.trk[0].patch;
+            if (psep++) puts(",");
+            printf("    {\"id\":%d,\"name\":", i); str(recipe ? recipe->name : reference ? "INIT" : gb_presets[i].name);
+            if (reference) printf(",\"reference\":true");
+            printf(",\"values\":[");
+            for (int id = 0; id <= SP_TRIM; ++id) {
+                int value = id < SP_ATK ? gb_ev(p, id) : gb_pv(p->p, id);
+                gb_pd d = control_range(e, id);
+                if (d.min < d.max && (value < d.min || value > d.max)) return 1;
+                printf("%s%d", id ? "," : "", value);
+            }
+            putchar(']');
+            print_voice(p);
+            if (recipe) {
+                print_sends(recipe->chorus, recipe->delay, recipe->reverb);
+                print_routes(recipe);
+            } else if (reference) {
+                print_sends(0, 0, 0);
+            } else {
+                print_sends(gb_presets[i].fx[1], gb_presets[i].fx[2], gb_presets[i].fx[3]);
+            }
+            putchar('}');
         }
-        puts(e + 1 == NENGINES ? "  ]}" : "  ]},");
+        printf("\n  ]}");
     }
-    puts("],\"fm6\":[");
-    for (unsigned i = 0; i < FM6_NFACTORY; i++) {
-        fputs("  [", stdout);
-        for (unsigned j = 0; j < FM6_PACKED; j++)
-            printf("%s%u", j ? "," : "", (unsigned)FM6_FACTORY[i][j]);
-        puts(i + 1 == FM6_NFACTORY ? "]" : "],");
+    puts("\n],\"kits\":[");
+    for (int i = 0; i < gb_npresets; ++i) {
+        if (gb_presets[i].engine != ENG_DRUM) continue;
+        if (nkits++) puts(",");
+        printf("  {\"id\":%d,\"name\":", i); str(gb_presets[i].name);
+        /* Kit loads retain track sends; the catalog describes a fresh slot. */
+        print_sends(0, 0, 0);
+        preset_apply(&s, 0, i);
+        int kit = gb_ev(&s.trk[0].patch, 0);
+        if (kit >= GB_KIT_SAMPLED && kit < GB_KIT_USR &&
+            !print_kit_patch(i, &gb_dkits[kit - GB_KIT_SAMPLED])) return 1;
+        putchar('}');
     }
-    puts("]}");
-    return fflush(stdout) == EOF || ferror(stdout);
+    puts("\n]}");
+    return nsynth != 157 || nkits != 37 || njacquard != JACQUARD_COUNT;
 }

@@ -1,6 +1,6 @@
 # SLOOP 3 vs LOOM-8
 
-[Research](README.md) · Source comparison · [Migration proposal](../decisions/009-sloop-3-migration.md)
+[Research](README.md) · Source comparison · [SLOOP 3 decision](../decisions/009-sloop-3-migration.md)
 
 **The decisive difference is how the sequencer represents a note, not the number of tracks.** Loom offers eight instrument tracks and expressive pattern transformations out of the box. SLOOP 3 can give two notes starting on the same step different release times. The [eight-track experiment](eight-track-experiment.md) showed that Plaything need not give up that representation to get eight tracks.
 

@@ -4,20 +4,20 @@
 
 ## Problem
 
-We want to play SLOOP from a MIDI keyboard and drive external instruments from Plaything’s sequencer. The hardware firmware already processes incoming MIDI and generates outgoing events. The [browser preview](../../vendor/sloop-fm1/firmware/host/preview.c) does not connect those paths to browser devices. Its direct synth note input currently uses a fixed velocity of 100.
+We want to play SLOOP from a MIDI keyboard and drive external instruments from Plaything’s sequencer. The hardware firmware already processes incoming MIDI and generates outgoing events. The [browser host](../../vendor/sloop3-fm1/browser/README.md) exposes direct note input but does not connect those paths to browser devices.
 
 ## Proposal
 
 Keep MIDI optional. Internal playback must work without a connected device, browser support or permission to access MIDI ports.
 
-| Layer              | Responsibility                                                                                                                                      |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Web MIDI adapter   | Request access on demand in a secure context, discover ports, handle connection changes and send or receive messages.                               |
-| Plaything          | Bind ports and channels to tracks, configure controller mappings and choose internal, external or combined output.                                  |
-| `@plaything/sloop` | Expose musical input and timestamped output through the [instrument API](003-typescript-api-boundary.md), without accepting browser device objects. |
-| SLOOP firmware     | Process performance input and generate the notes actually played by the sequencer and arpeggiator.                                                  |
+| Layer                   | Responsibility                                                                                                                                      |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Web MIDI adapter        | Request access on demand in a secure context, discover ports, handle connection changes and send or receive messages.                               |
+| Plaything               | Bind ports and channels to tracks, configure controller mappings and choose internal, external or combined output.                                  |
+| `@plaything/instrument` | Expose musical input and timestamped output through the [instrument API](003-typescript-api-boundary.md), without accepting browser device objects. |
+| SLOOP firmware          | Process performance input and generate the notes actually played by the sequencer and arpeggiator.                                                  |
 
-**Input first.** Route note-on and note-off to a chosen track, preserving velocity. Extend the preview bridge to reuse firmware handling for pitch bend and sustain rather than reimplementing those behaviors in each caller.
+**Input first.** Route note-on and note-off to a chosen track, preserving velocity. Extend the browser bridge to reuse firmware handling for pitch bend and sustain rather than reimplementing those behaviors in each caller.
 
 **Output next.** Capture generated note events at the firmware’s `midi_out_event` boundary in a bounded queue. Timestamp them in audio frames and pass them through the worklet to the browser. The adapter would translate frame times to Web MIDI timestamps, accounting for audio output latency. Keep raw input echo off by default to avoid feedback loops.
 
@@ -35,4 +35,4 @@ Timestamps preserve intended timing but cannot make a late event arrive earlier.
 - Should external-only parts use existing SLOOP tracks or independent MIDI tracks?
 - Which controller changes should update the TypeScript state visible to editors?
 
-Treat MIDI clock and transport synchronization as a separate decision. The browser preview currently uses its internal clock; supporting note input and output does not require changing who keeps musical time.
+Treat MIDI clock and transport synchronization as a separate decision. The browser host currently uses its internal clock; supporting note input and output does not require changing who keeps musical time.

@@ -26,7 +26,7 @@ Keep three representations distinct:
 
 1. **Composition:** what the program describes, including rules that may produce different results on each iteration.
 2. **Evaluated pattern:** concrete notes, rests and control values for a particular interval.
-3. **Firmware state:** the [existing worklet payload](../../packages/sloop/src/preview.ts), with SLOOP-specific parameter IDs and packed step fields.
+3. **Firmware state:** the [existing worklet payload](../../packages/instrument/src/commands.ts), with SLOOP-specific parameter IDs and packed events.
 
 A composition can retain a random expression even after the next pattern has been evaluated. The firmware need not understand the expression language.
 

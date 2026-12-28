@@ -1,8 +1,6 @@
 # The imperative instrument API
 
-**Detached editing, live playback, articulation and next-bar replacement are implemented.** Use the temporary [SLOOP 3 entry point](../packages/sloop/README.md#live-sloop-3-playback). Both apps, including the sequencer scratchpad, use this entry point. The root import still uses SLOOP 2.
-
-`@plaything/sloop` lets callers **edit, inspect and play** an instrument. A slider can change one control. A scratchpad can prepare a complete score. Both use the same editing operations. The apps are proofs of concept for a code-first instrument, not the source of its API policy. How to generate music or express it in Fluid is a [separate concern](decisions/003-typescript-api-boundary.md).
+`@plaything/instrument` lets callers **edit, inspect and play** an instrument. A slider can change one control. A scratchpad can prepare a complete score. Both use the same editing operations; see the [package quick start](../packages/instrument/README.md) and [TypeScript reference](typescript-api.md). The apps are proofs of concept for a code-first instrument, not the source of its API policy. How to generate music or express it in Fluid is a [separate concern](decisions/003-typescript-api-boundary.md).
 
 | Intent                | Convention                                                                        |
 | --------------------- | --------------------------------------------------------------------------------- |
@@ -16,7 +14,7 @@ Reads reflect edits immediately. Values are plain data, copied on the way in and
 ## 1. Scores, tracks and instruments
 
 ```ts
-import { Score } from "@plaything/sloop/sloop3";
+import { Score } from "@plaything/instrument";
 
 const score = new Score();
 score.set("bpm", 108);
@@ -31,8 +29,8 @@ const drums = score.track(8).instrument("drums");
 drums.kit("909");
 ```
 
-- A **Score** has no audio or transport. It starts with default sounds, empty patterns and a mixer, not the previous performance. Each explicit Run in the sequencer evaluates against a fresh SLOOP 3 `Score` bound to `sloop`. Loading saved text never evaluates it.
-- A **Sloop** has the same editing interface plus audio, live input, transport and monitoring. Its live instrument handles add audition commands. A score's handles don't have those methods.
+- A **Score** has no audio or transport. It starts with default sounds, empty patterns and a mixer, not the previous performance. Each explicit Run in the sequencer evaluates against a fresh `Score` bound to `thing`. Loading saved text never evaluates it.
+- A **Plaything** has the same editing interface plus audio, live input, transport and monitoring. Its live instrument handles add audition commands. A score's handles don't have those methods.
 - A **track** is a stable slot, numbered 1–8. It owns the clock, pattern, mixer and sends. Slots 1–7 start on ANALOG/INIT; slot 8 starts on the 808 kit. These are also the defaults on a change of kind. Any slot can change kind. `score.replace(other)` copies another score without replacing the track handles.
 - An **instrument** exposes the sound controls and event operations appropriate to its kind. Synth steps have `note`, not `hit`; drum steps have `hit`, not `note`. TypeScript can catch those mistakes before playback.
 
@@ -138,7 +136,7 @@ step.read(60);
 
 `nudge: 0.1` means a tenth of a step late; negative is early. An early step-zero event wraps to the end of the loop. The score keeps the requested fractions exactly. Duration accepts 1/96 through 128 steps; nudge accepts −47/96 through +47/96. The playback conversion rounds to the nearest 1/96 step, with ties away from zero. For example, ±0.1 reads back as ±0.1 and converts to ±10 native ticks.
 
-Conditions are plain values: `"always"` (default), `"fill"`, `"notFill"`, `{ chance: 60 }` (10–90% by tens), or `{ pass: 2, of: 3 }` (one-based, 2–4 passes). SLOOP tests each event on each encounter. Conditions replace one another; setting `"always"` removes a restriction.
+Conditions are plain values: `"always"` (default), `"fill"`, `"notFill"`, `{ chance: 60 }` (10–90% by tens), or `{ pass: 2, of: 3 }` (one-based, 2–4 passes). SLOOP 3 tests each event on each encounter. Conditions replace one another; setting `"always"` removes a restriction.
 
 ### Locks and articulation
 
@@ -155,7 +153,7 @@ step.unlock("pan");
 
 | Setting   | Where                                                                     | Playback                                                                                                                                                                                              |
 | --------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `swing`   | `score.set("swing", n)`, `sloop.set("swing", n)`, `track.set("swing", n)` | Integer 0–100, default 0 at each level. Add global and track values and cap at 100; straight divisions delay odd zero-based steps by up to half a step. Triplets ignore sequencer swing.              |
+| `swing`   | `score.set("swing", n)`, `thing.set("swing", n)`, `track.set("swing", n)` | Integer 0–100, default 0 at each level. Add global and track values and cap at 100; straight divisions delay odd zero-based steps by up to half a step. Triplets ignore sequencer swing.              |
 | `ratchet` | `note` and `hit` options                                                  | Integer 1–4, default 1; total triggers, not extra repeats. One condition test launches the group. Spacing uses the launching step and swing, not note duration; repeats normally taper in velocity.   |
 | `accent`  | `note` and `hit` options                                                  | Boolean, default `false`. Forces full velocity on the first attack. Repeats taper from the original stored velocity.                                                                                  |
 | `slide`   | `note` options only                                                       | Boolean, default `false`. Outgoing intent toward an actual subsequent trigger using an eligible sounding sequenced mono voice. A live key, skipped note, or inferred preceding event is not a source. |
@@ -186,29 +184,29 @@ track.set({ sends: null }); // release all overrides
 The live player loads the packaged [browser host](../vendor/sloop3-fm1/browser/README.md) and waits for its first render before resolving. Use the score from the examples above.
 
 ```ts
-import { Sloop } from "@plaything/sloop/sloop3";
+import { Plaything } from "@plaything/instrument";
 
 // From a user gesture, on HTTPS or localhost:
-const sloop = await Sloop.create({ monitorCpu: true });
-sloop.apply(score);
-sloop.set({ bpm: 120, master: 1, fill: false });
+const thing = await Plaything.create({ monitorCpu: true });
+thing.apply(score);
+thing.set({ bpm: 120, master: 1, fill: false });
 
-const liveTrack = sloop.track(3);
+const liveTrack = thing.track(3);
 liveTrack.set("mute", true);
 const liveSynth = liveTrack.instrument("synth");
 liveSynth.noteOn(60, 96); // sequence mute doesn't mute the keyboard
 liveSynth.noteOff(60);
-sloop.track(8).instrument("drums").hit(42, 72); // audition, not a step edit
+thing.track(8).instrument("drums").hit(42, 72); // audition, not a step edit
 
-sloop.addEventListener("transport", () => console.log(sloop.positions));
-sloop.addEventListener("change", () => console.log(sloop.get()));
-sloop.play();
+thing.addEventListener("transport", () => console.log(thing.positions));
+thing.addEventListener("change", () => console.log(thing.get()));
+thing.play();
 ```
 
-- Both `Score` and `Sloop` accept `bpm` (40–240) and global `swing`. Only the live instrument accepts `master` (linear gain 0–2, unity 1, default +2 dB) and `fill` (boolean latch). Flush pending edits before audition or Play. Release a held key on its original slot, not the current selection.
-- `play()` starts at zero and does nothing if already playing. `stop()` releases sequenced notes naturally; held live keys, drum tails and effects can continue. `panic()` stops and immediately silences voices and effects, even while stopped. Neither erases the composition. Finish with `await sloop.dispose()`.
+- Both `Score` and `Plaything` accept `bpm` (40–240) and global `swing`. Only the live instrument accepts `master` (linear gain 0–2, unity 1, default +2 dB) and `fill` (boolean latch). Flush pending edits before audition or Play. Release a held key on its original slot, not the current selection.
+- `play()` starts at zero and does nothing if already playing. `stop()` releases sequenced notes naturally; held live keys, drum tails and effects can continue. `panic()` stops and immediately silences voices and effects, even while stopped. Neither erases the composition. Finish with `await thing.dispose()`.
 - Listen for `change` for edits, `transport` for `playing` and eight `positions` in slot order (−1 inactive). Reports describe playback; never schedule from them.
-- `meters` reports voice count, stereo peaks and holds, limiter reduction, LUFS and true peak. `resetLoudness()` resets measurement, not playback. `cpu` reports optional render-budget usage. Read `sloop.meters` and `sloop.cpu` on their respective events; both start undefined.
+- `meters` reports voice count, stereo peaks and holds, limiter reduction, LUFS and true peak. `resetLoudness()` resets measurement, not playback. `cpu` reports optional render-budget usage. Read `thing.meters` and `thing.cpu` on their respective events; both start undefined.
 - Creation rejects on failure. Invalid edits throw synchronously. Listen for `error` for later audio failures.
 
 ### Applying a complete score
@@ -217,7 +215,7 @@ sloop.play();
 const next = new Score();
 next.replace(score);
 next.track(3).set({ sends: { delay: 12 } });
-sloop.apply(next, { quantize: "bar" });
+thing.apply(next, { quantize: "bar" });
 next.track(3).set({ sends: { delay: 64 } }); // applied snapshot still has 12
 ```
 
@@ -225,11 +223,11 @@ next.track(3).set({ sends: { delay: 64 } }); // applied snapshot still has 12
 
 - `apply(score)` takes effect immediately and supersedes any queued score. The bar option also takes effect immediately while stopped.
 - While playing, `{ quantize: "bar" }` queues a copied snapshot for the next global 4/4 downbeat. The latest accepted request wins; invalid calls leave the queue and active score alone. Live edits still apply immediately, but the swap replaces the score data, including intervening edits.
-- Listen for `change` when a score is queued or becomes active. Read `sloop.queued` (a read-only boolean) for an outstanding replacement; live reads switch to the queued score on worklet acknowledgement. Stop and Panic instead promote the waiting score as part of stopping, without restarting playback.
+- Listen for `change` when a score is queued or becomes active. Read `thing.queued` (a read-only boolean) for an outstanding replacement; live reads switch to the queued score on worklet acknowledgement. Stop and Panic instead promote the waiting score as part of stopping, without restarting playback.
 - Immediate edits and bar swaps preserve native track phase, unchanged motion, scheduled releases and latched ratchets on unchanged sounds, even when the division changes. Current-step locks reconcile against the incoming pattern. A changed preset or kind cuts the affected slot's voices and cancels repeats. This is native sequencer event ordering, not a sample-accuracy guarantee. See [ADR 006](decisions/006-pattern-buffering.md).
 
 ## Implementation checkpoints
 
-- **Detached model:** 90 BPM, 16 sixteenths, swing 0, level 89 (0–127), pan 0 (−64…63), unmuted, sends 0–127. The live adapter translates mixer units at the package boundary and applies the [native timing limits](decisions/009-sloop-3-migration.md#editing-a-score).
+- **Detached model:** 90 BPM, 16 sixteenths, swing 0, level 89 (0–127), pan 0 (−64…63), unmuted, sends 0–127. The live adapter translates mixer units at the package boundary and applies the [native timing limits](#duration-and-nudge-are-measured-in-steps).
 - **Modulation:** the [browser firmware](decisions/012-modulation-as-parameter-values.md#firmware-implications) supports phase, all clock/rate combinations and per-note restart on the five Jacquard targets. The live adapter sends the assigned descriptions, not modulation samples.
-- **App compatibility:** the [sequencer](../apps/sloop-sequencer/README.md) edits individual pitches and pads and exposes articulation and step locks. Pad audition is separate from editing the score. Exposed controls do not imply SLOOP 2 parity. Use durations instead of ties; sequenced arp and strum are deferred. Saved scratchpad text is not silently rewritten or run.
+- **Sequencer app:** the [sequencer](../apps/sequencer/README.md) edits individual pitches and pads and exposes articulation and step locks. Pad audition is separate from editing the score. Use note duration to hold pitches across steps. Sequenced arp and strum are not exposed. Saved scratchpad text never runs on load.

@@ -15,8 +15,8 @@ Research records **what we learned**. The [architecture index](../architecture.m
 
 ## Which implementation?
 
-- **Plaything apps:** the [sound check](../../apps/sloop-poc/README.md) and [sequencer](../../apps/sloop-sequencer/README.md), including its scratchpad, use the temporary [SLOOP 3 API](../../packages/sloop/README.md#live-sloop-3-playback). The package root still exports SLOOP 2.
-- **Plaything's SLOOP 3 assets:** the [separate browser build](../../README.md#sloop-3-firmware-migration-branch) now has eight assignable tracks, Jacquard, its filters and modulation, and effects sends. The [browser host](../../vendor/sloop3-fm1/browser/README.md) lives in the submodule. Both apps load the packaged copies.
+- **Plaything apps:** the [sound check](../../apps/sound-check/README.md) and [sequencer](../../apps/sequencer/README.md) use the same [live player](../../packages/instrument/README.md#live-playback). The sequencer scratchpad evaluates a [detached score](../../packages/instrument/README.md#detached-scores).
+- **Packaged SLOOP 3 firmware:** the [browser build](../../README.md#firmware) has eight assignable tracks, Jacquard with filters and modulation, and effects sends. The [browser host](../../vendor/sloop3-fm1/browser/README.md) lives in the submodule. Both apps load the packaged assets.
 - **Standalone SLOOP 3 POC:** a separate local project, `sloop3-poc`. The experiments below describe that project's original measurements. Their firmware changes were subsequently integrated into the browser fork. Paths like `compare.local/` in the experiment notes are relative to that project, not files required to build Plaything.
 
 ## Reading and updating the evidence
