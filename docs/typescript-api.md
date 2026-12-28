@@ -148,6 +148,8 @@ Use `synth.voice.get()` for a detached `VoiceSettings` object or `synth.voice.ge
 
 Numeric settings are integers. `synth.voice.parameters` lists the keys and labels with either numeric bounds or string-valued options. These settings are separate from `synth.parameters`, aren't modulatable and can't be step-locked. Inactive settings are retained. The 32 voices are **shared** across all tracks, not reserved. The factory count is 8 except for FM6 (6), VOICE (4), PHYS and GRAIN (3).
 
+**Unison level:** Each voice receives the original note velocity. Its output is scaled by `1 / sqrt(n)`, where `n` is the effective stack size. This keeps average levels more consistent without weakening velocity-sensitive attacks. Phase and detuning can still change the peaks and perceived volume. See the [measurements](research/unison-gain.md).
+
 **While playing:** changing mode or the effective unison stack size ends that track's sounding notes and pending repeats, including at a queued replacement. The pattern and clock keep running. Other edits don't retrigger notes. A lower poly limit takes effect on the next allocation, and detune applies when a stack starts or retriggers.
 
 ### Drums
