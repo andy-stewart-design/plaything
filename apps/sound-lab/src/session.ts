@@ -1,13 +1,40 @@
-import { createSignal, onCleanup } from "solid-js";
-import { startAudio } from "./audio";
-import type { Source } from "./sounds";
+import { createMemo, createSignal, onCleanup, createEffect } from "solid-js";
+import { startAudio, type Pair, type Slot } from "./audio";
+import { sounds, type Sound } from "./catalog";
+import { connectMidi } from "./midi";
+import {
+  collectionNames,
+  emptyLibrary,
+  entry,
+  readLibrary,
+  saveLibrary,
+  updateEntry,
+  type Entry,
+} from "./library";
+import trims from "../assets/trims.json" with { type: "json" };
+
+const measured: Record<string, number> = trims;
+const initial = (key: string) => sounds.find((sound) => sound.key === key)!;
+
+function loadLibrary() {
+  try {
+    return { library: readLibrary(), error: "" };
+  } catch (reason) {
+    return { library: emptyLibrary(), error: String(reason) };
+  }
+}
 
 export function createSession() {
-  const [source, setSource] = createSignal<Source>("sloop");
-  const [index, setIndex] = createSignal(0);
+  const [pair, setPair] = createSignal<Pair>([
+    initial("loom:35"),
+    initial("peak:118"),
+  ]);
+  const [slot, setSlot] = createSignal<Slot>(0);
+  const current = () => pair()[slot()];
   const [state, setState] = createSignal<"off" | "starting" | "live">("off");
   const [error, setError] = createSignal("");
   const [volume, setVolume] = createSignal(25);
+  const [matching, setMatching] = createSignal(true);
   const [velocity, setVelocity] = createSignal(100);
   const [octave, setOctave] = createSignal(4);
   const [active, setActive] = createSignal<number[]>([]);
@@ -15,52 +42,107 @@ export function createSession() {
   const live = () => state() === "live";
   const starting = () => state() === "starting";
   let player: Awaited<ReturnType<typeof startAudio>> | undefined;
-  let current: AbortController | undefined;
+  let request: AbortController | undefined;
 
-  // Key presses, pointers and the chord button may share the same pitch.
-  const held = new Map<string, number[]>();
-  function press(id: string, intervals: number[]) {
-    if (!player || held.has(id)) return;
-    const notes = intervals.map((offset) => base() + offset);
-    const previous = Array.from(held.values()).flat();
-    for (const note of notes) {
-      if (!previous.includes(note)) player.note(note, velocity());
+  const saved = loadLibrary();
+  const [saveError, setSaveError] = createSignal(saved.error);
+  const [library, setLibrary] = createSignal(saved.library);
+  const collections = createMemo(() => collectionNames(library()));
+  const details = createMemo(() => entry(library(), current().key));
+  function update(key: string, patch: Partial<Entry>) {
+    const next = updateEntry(library(), key, patch);
+    setLibrary(next);
+    try {
+      saveLibrary(next);
+      setSaveError("");
+    } catch (reason) {
+      setSaveError(String(reason));
     }
+  }
+  const favorite = (key: string) =>
+    update(key, { favorite: !library()[key]?.favorite });
+  const trim = (sound: Sound) =>
+    (measured[sound.key] ?? 0) + (library()[sound.key]?.trim ?? 0);
+  const gain = createMemo(
+    () => (volume() / 100) * (matching() ? 10 ** (trim(current()) / 20) : 1),
+  );
+  createEffect(
+    () => (live() ? { slot: slot(), level: gain(), sound: current() } : null),
+    (mix) => {
+      if (mix) player?.monitor(mix.slot, mix.level);
+    },
+  );
+
+  // Different inputs may own the same pitch. Keep the original attack and
+  // release the pitch only when its last owner lets go.
+  const held = new Map<string, number[]>();
+  const sounding = new Map<number, number>();
+  function attack(id: string, notes: number[], strength: number) {
+    if (!player || held.has(id)) return;
     held.set(id, notes);
-    setActive([...previous, ...notes]);
+    for (const note of notes) {
+      if (sounding.has(note)) continue;
+      player.note(note, strength);
+      sounding.set(note, strength);
+    }
+    setActive([...sounding.keys()]);
+  }
+  function press(id: string, intervals: number[]) {
+    attack(
+      id,
+      intervals.map((n) => base() + n),
+      velocity(),
+    );
   }
   function release(id: string) {
     const notes = held.get(id);
     if (!notes) return;
     held.delete(id);
-    const remaining = Array.from(held.values()).flat();
     for (const note of notes) {
-      if (!remaining.includes(note)) player?.note(note, 0);
+      if ([...held.values()].some((pitches) => pitches.includes(note)))
+        continue;
+      sounding.delete(note);
+      player?.note(note, 0);
     }
-    setActive(remaining);
+    setActive([...sounding.keys()]);
   }
   function releaseAll() {
     for (const id of held.keys()) release(id);
   }
-  function select(i: number) {
+  function select(sound: Sound) {
+    if (starting() || sound === current()) return;
+    const next: Pair = [...pair()];
+    next[slot()] = sound;
+    setPair(next);
+    player?.replace(slot(), sound, sounding);
+  }
+  function clear() {
     held.clear();
+    sounding.clear();
     setActive([]);
-    setIndex(i);
-    player?.select(i);
+  }
+  function panic() {
+    clear();
+    if (!player) return;
+    player.replace(0, pair()[0], sounding);
+    player.replace(1, pair()[1], sounding);
+    player.monitor(slot(), gain());
   }
   function stop() {
-    current?.abort();
-    current = undefined;
-    held.clear();
-    setActive([]);
-    const old = player;
+    request?.abort();
+    request = undefined;
+    clear();
+    midi?.close();
+    midi = undefined;
+    setMidiState("off");
+    player?.close();
     player = undefined;
     setState("off");
-    void old?.close().catch(console.error);
   }
-  async function start(next: Source, i: number) {
-    current = new AbortController();
-    const { signal } = current;
+  async function toggle() {
+    if (request) return stop();
+    request = new AbortController();
+    const { signal } = request;
     setState("starting");
     setError("");
     function failed(reason: unknown) {
@@ -76,37 +158,65 @@ export function createSession() {
       once: true,
     });
     try {
-      const audio = await startAudio(next, i, volume() / 100, failed, signal);
+      const audio = await startAudio(pair(), failed, signal);
       clearTimeout(timeout);
-      if (signal.aborted) return void audio.close().catch(console.error);
+      if (signal.aborted) return audio.close();
       player = audio;
       setState("live");
     } catch (reason) {
       failed(reason);
     }
   }
-  function changeSource(next: Source) {
-    if (next === source()) return;
-    const restart = !!player;
-    stop();
-    setError("");
-    setSource(next);
-    setIndex(0);
-    if (restart) void start(next, 0);
-  }
 
-  function adjustVolume(value: number) {
-    setVolume(value);
-    player?.volume(value / 100);
+  const [midiNames, setMidiNames] = createSignal<string[]>([]);
+  const [midiState, setMidiState] = createSignal<"off" | "waiting" | "on">(
+    "off",
+  );
+  const [midiError, setMidiError] = createSignal("");
+  let midi: Awaited<ReturnType<typeof connectMidi>> | undefined;
+
+  async function toggleMidi() {
+    if (!request || !player) return;
+    const { signal } = request;
+    if (midi) {
+      midi.close();
+      midi = undefined;
+      setMidiState("off");
+      return;
+    }
+    setMidiError("");
+    setMidiState("waiting");
+    try {
+      const connection = await connectMidi(
+        (id, pitch, v) => attack(id, [pitch], v),
+        release,
+        (names) => {
+          if (!signal.aborted) setMidiNames(names);
+        },
+      );
+      if (signal.aborted) return connection.close();
+      midi = connection;
+      setMidiState("on");
+    } catch (reason) {
+      if (signal.aborted) return;
+      setMidiState("off");
+      setMidiError(reason instanceof Error ? reason.message : String(reason));
+    }
   }
   onCleanup(stop);
   return {
-    source,
-    index,
+    pair,
+    slot,
+    setSlot,
+    current,
+    select,
     live,
     starting,
     error,
+    toggle,
+    panic,
     volume,
+    setVolume,
     velocity,
     setVelocity,
     octave,
@@ -116,10 +226,19 @@ export function createSession() {
     press,
     release,
     releaseAll,
-    select,
-    stop,
-    start,
-    changeSource,
-    adjustVolume,
+    matching,
+    setMatching,
+    trim,
+    details,
+    library,
+    collections,
+    update,
+    favorite,
+    saveError,
+    toggleMidi,
+    midiState,
+    midiNames,
+    midiError,
   };
 }
+export type Session = ReturnType<typeof createSession>;

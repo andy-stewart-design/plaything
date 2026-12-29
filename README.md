@@ -4,7 +4,7 @@ Plaything is a programmable music environment for the browser. The sequencer and
 
 - [Sequencer](apps/sequencer/README.md): edit eight tracks in the grid or run JavaScript in the scratchpad. Each Run starts with a fresh `Score` named `thing`.
 - [Sound check](apps/sound-check/README.md): audition synths and drum kits. After **Start audio**, `window.thing` is the live `Plaything` instance.
-- [Sound Lab](apps/sound-lab/README.md): play a small selection of Plaything, LOOM-8 and PEAK patches. The two reference renderers are isolated from the instrument package.
+- [Sound Lab](apps/sound-lab/README.md): browse 551 synth presets from Plaything, LOOM-8 and PEAK, compare two at matched levels and save favourites. The two reference renderers are isolated from the instrument package.
 
 Try this in the sequencer scratchpad:
 

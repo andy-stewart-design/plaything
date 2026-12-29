@@ -2,6 +2,16 @@
 
 [Research](README.md) · [Run Sound Lab](../../apps/sound-lab/README.md) · [Listening plan](sound-inventory.md)
 
+## Phase 2 · Two-slot comparison
+
+[Sound Lab](../../apps/sound-lab/README.md) now renders two independent patches on one Web Audio clock. Both get the same gestures, even while muted. Changes to the monitor gains switch A/B without retriggering a held note. Replacing a preset creates a fresh renderer in that slot only and replays held pitches at their original velocities. This requires access to the signal **after** SLOOP's limiter, so the lab hosts the packaged `Renderer` directly. No production API change.
+
+The [calibration run](../../apps/sound-lab/CALIBRATION.md) used five independent note or chord inputs per preset across the original 565 sounds. Sound Lab now offers 551, omitting the 14 SLOOP Jacquard adaptations in favour of the LOOM originals. In a separate muted Chromium 153 test of the built app we inspected stereo output before and after both gains, held a chord across switches, loaded SLOOP into both slots, tried Raw and Matched, exercised panic and failure/retry, and reloaded saved notes, collection membership, favourites and trim. MIDI input was simulated. On this browser, sending a compiled WASM module through the worklet message port raised a receiver-side message error. Passing modules once at node construction and only source and preset IDs for changes worked.
+
+With LOOM dirty reese and PEAK REESE playing the same 60/64/67 chord, a separate coarse check of 8,192 individual processor callbacks in total (same test machine and timing method as below) found one 5 ms interval. Both streams remained active across all reporting windows, but this does not rule out audible glitches. This test cannot establish worst-case load, exact onset alignment, hardware MIDI behaviour or perceptual matching. No listening verdict.
+
+## Phase 1 · Single instrument
+
 **Yes, one instrument at a time on the test machine.** The [phase 1 app](../../apps/sound-lab/) produced nonzero audio from six presets each on Plaything / SLOOP 3 `74f5a83`, LOOM-8 `052be23` and PEAK `044211b`. These were live note commands, not playback of offline takes. Chromium was muted. We did not judge the sounds or test two simultaneous instruments.
 
 ## Block size affects the sound

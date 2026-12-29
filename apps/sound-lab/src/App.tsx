@@ -1,6 +1,7 @@
-import { onSettled } from "solid-js";
-import { sounds, sources } from "./sounds";
-import { createSession } from "./session";
+import { createSignal, For, onSettled } from "solid-js";
+import { Browser } from "./Browser";
+import { sources } from "./catalog";
+import { createSession, type Session } from "./session";
 import "./App.css";
 
 const letters = "AWSEDFTGYHUJK";
@@ -20,197 +21,319 @@ const pitches = [
   "C",
 ];
 const positions = [0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6, 7];
+const db = (n: number) => `${n > 0 ? "+" : ""}${n.toFixed(1)} dB`;
 
-export default function App() {
-  const {
-    source,
-    index,
-    live,
-    starting,
-    error,
-    volume,
-    velocity,
-    setVelocity,
-    octave,
-    setOctave,
-    active,
-    base,
-    press,
-    release,
-    releaseAll,
-    select,
-    stop,
-    start,
-    changeSource,
-    adjustVolume,
-  } = createSession();
-
+function Keyboard({ session: s }: { session: Session }) {
   onSettled(() => {
     function down(event: KeyboardEvent) {
       if (event.repeat || event.altKey || event.ctrlKey || event.metaKey)
         return;
-      if (event.code === "Escape") select(index());
+      if (event.code === "Escape") s.panic();
+      if (
+        (event.target instanceof HTMLInputElement &&
+          event.target.type !== "range") ||
+        event.target instanceof HTMLTextAreaElement ||
+        event.target instanceof HTMLSelectElement
+      )
+        return;
+      if (event.code === "Digit1" || event.code === "Digit2")
+        s.setSlot(event.code === "Digit1" ? 0 : 1);
       if (!event.code.startsWith("Key")) return;
       const key = letters.indexOf(event.code.slice(3));
-      if (key >= 0) press(event.code, [key]);
+      if (key >= 0) s.press(event.code, [key]);
     }
-    const up = (event: KeyboardEvent) => release(event.code);
+    const up = (event: KeyboardEvent) => s.release(event.code);
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
-    window.addEventListener("blur", releaseAll);
-    window.addEventListener("pagehide", releaseAll);
-    document.addEventListener("visibilitychange", releaseAll);
+    window.addEventListener("blur", s.releaseAll);
+    window.addEventListener("pagehide", s.releaseAll);
+    document.addEventListener("visibilitychange", s.releaseAll);
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
-      window.removeEventListener("blur", releaseAll);
-      window.removeEventListener("pagehide", releaseAll);
-      document.removeEventListener("visibilitychange", releaseAll);
+      window.removeEventListener("blur", s.releaseAll);
+      window.removeEventListener("pagehide", s.releaseAll);
+      document.removeEventListener("visibilitychange", s.releaseAll);
     };
   });
-
   function playable(offsets: number[]) {
-    const end = (event: PointerEvent) => release(`pointer${event.pointerId}`);
+    const end = (event: PointerEvent) => s.release(`pointer${event.pointerId}`);
     return {
       onPointerDown(
         event: PointerEvent & { currentTarget: HTMLButtonElement },
       ) {
         if (event.button !== 0) return;
         event.currentTarget.setPointerCapture(event.pointerId);
-        press(`pointer${event.pointerId}`, offsets);
+        s.press(`pointer${event.pointerId}`, offsets);
       },
       onPointerUp: end,
       onPointerCancel: end,
       onLostPointerCapture: end,
       onKeyDown(event: KeyboardEvent) {
         if (!event.repeat && (event.code === "Space" || event.code === "Enter"))
-          press(event.code, offsets);
+          s.press(event.code, offsets);
       },
     };
   }
-
   return (
-    <main>
+    <section aria-label="Live audition">
+      <div class="controls">
+        <div class="row octave">
+          <button
+            aria-label="Lower octave"
+            disabled={s.octave() <= 1}
+            onClick={() => s.setOctave(s.octave() - 1)}
+          >
+            −
+          </button>
+          <span>Octave {s.octave()}</span>
+          <button
+            aria-label="Raise octave"
+            disabled={s.octave() >= 6}
+            onClick={() => s.setOctave(s.octave() + 1)}
+          >
+            +
+          </button>
+        </div>
+        <label>
+          Velocity <output>{s.velocity()}</output>
+          <input
+            type="range"
+            min="1"
+            max="127"
+            value={s.velocity()}
+            onInput={(e) => s.setVelocity(e.currentTarget.valueAsNumber)}
+          />
+        </label>
+        <button
+          class="midi"
+          aria-pressed={s.midiState() === "on" ? "true" : "false"}
+          disabled={!s.live() || s.midiState() === "waiting"}
+          title={
+            s.live()
+              ? "Receive notes from connected MIDI inputs"
+              : "Start audio to enable MIDI"
+          }
+          onClick={() => void s.toggleMidi()}
+        >
+          {s.midiState() === "on"
+            ? "Disconnect MIDI"
+            : s.midiState() === "waiting"
+              ? "Connecting…"
+              : "Connect MIDI"}
+        </button>
+      </div>
+      {s.midiState() === "on" && (
+        <p role="status">
+          MIDI · {s.midiNames().join(", ") || "Waiting for a device"}
+        </p>
+      )}
+      {s.midiError() && <p role="alert">{s.midiError()}</p>}
+      <div class="keys">
+        {pitches.map((name, i) => (
+          <button
+            {...playable([i])}
+            class={name.includes("♯") ? "black" : "white"}
+            style={{ left: `${positions[i]! * 12.5}%` }}
+            aria-label={`${name}${s.octave() + (i === 12 ? 1 : 0)}`}
+            aria-pressed={s.active().includes(s.base() + i) ? "true" : "false"}
+            disabled={!s.live()}
+          >
+            {letters[i]}
+          </button>
+        ))}
+      </div>
+      <div class="row footer">
+        <button {...playable([0, 4, 7])} disabled={!s.live()}>
+          Hold C major
+        </button>
+        <span>Play A–K · Switch 1 / 2</span>
+        <button disabled={!s.live()} onClick={s.panic}>
+          Panic <kbd>Esc</kbd>
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function Notebook({ session: s }: { session: Session }) {
+  const [tag, setTag] = createSignal("");
+  const key = () => s.current().key;
+  return (
+    <section class="notebook" aria-label="Preset notes">
+      <div class="row">
+        <h2>
+          {s.current().name} <span>· {sources[s.current().source]}</span>
+        </h2>
+        <button
+          class="plain"
+          aria-pressed={s.details().favorite ? "true" : "false"}
+          onClick={() => s.favorite(key())}
+        >
+          {s.details().favorite ? "★ Favourite" : "☆ Favourite"}
+        </button>
+      </div>
+      <textarea
+        aria-label="Notes"
+        rows="2"
+        placeholder="What do you hear?"
+        value={s.details().notes}
+        onInput={(e) => s.update(key(), { notes: e.currentTarget.value })}
+      />
+      <form
+        class="row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (tag().trim())
+            s.update(key(), {
+              collections: [...s.details().collections, tag().trim()],
+            });
+          setTag("");
+        }}
+      >
+        <input
+          aria-label="Collection name"
+          placeholder="New or existing collection"
+          list="collections"
+          value={tag()}
+          onInput={(e) => setTag(e.currentTarget.value)}
+        />
+        <datalist id="collections">
+          <For each={s.collections()}>{(name) => <option value={name} />}</For>
+        </datalist>
+        <button disabled={!tag().trim()}>+ Add</button>
+      </form>
+      <div class="tags">
+        <For each={s.details().collections}>
+          {(name) => (
+            <button
+              aria-label={`Remove from ${name}`}
+              onClick={() =>
+                s.update(key(), {
+                  collections: s
+                    .details()
+                    .collections.filter((c) => c !== name),
+                })
+              }
+            >
+              {name} ×
+            </button>
+          )}
+        </For>
+      </div>
+      {s.saveError() && (
+        <p role="alert">Changes are only in memory. {s.saveError()}</p>
+      )}
+    </section>
+  );
+}
+
+export default function App() {
+  const s = createSession();
+  return (
+    <main data-slot={s.slot()}>
       <header>
-        <div>
-          <span class="eyebrow">Plaything / 01</span>
+        <div class="brand">
+          <span>Plaything</span>
           <h1>Sound Lab</h1>
         </div>
-        <button
-          class="power"
-          onClick={() =>
-            live() || starting() ? stop() : void start(source(), index())
-          }
-        >
-          {starting() ? "Cancel" : live() ? "Stop audio" : "Start audio"}
-        </button>
-      </header>
-      <section aria-label="Sound source">
-        <div class="row">
-          <h2>Instrument</h2>
-          <span class="status" data-live={live()} role="status">
-            {live()
-              ? "Live · 44.1 kHz · Stereo"
-              : starting()
-                ? "Loading audio"
-                : "Audio off"}
-          </span>
-        </div>
-        <div class="sources">
-          {(["sloop", "loom", "peak"] as const).map((id) => (
-            <button
-              disabled={starting()}
-              aria-pressed={source() === id ? "true" : "false"}
-              onClick={() => changeSource(id)}
-            >
-              {sources[id]}
-            </button>
-          ))}
-        </div>
-        <div class="sounds">
-          {sounds[source()].map((sound, i) => (
-            <button
-              disabled={starting()}
-              aria-pressed={index() === i ? "true" : "false"}
-              onClick={() => select(i)}
-            >
-              <span>{"engine" in sound ? sound.engine : "Hybrid"}</span>
-              {sound.name}
-            </button>
-          ))}
-        </div>
-        {error() && <p role="alert">{error()}. Try starting audio again.</p>}
-      </section>
-      <section aria-label="Live audition">
-        <div class="controls">
-          <div class="octave">
-            <button
-              aria-label="Lower octave"
-              disabled={octave() <= 1}
-              onClick={() => setOctave(octave() - 1)}
-            >
-              −
-            </button>
-            <span>Octave {octave()}</span>
-            <button
-              aria-label="Raise octave"
-              disabled={octave() >= 6}
-              onClick={() => setOctave(octave() + 1)}
-            >
-              +
-            </button>
-          </div>
+        <div class="row power-controls">
           <label>
-            Velocity <output>{velocity()}</output>
-            <input
-              type="range"
-              min="1"
-              max="127"
-              value={velocity()}
-              onInput={(e) => setVelocity(e.currentTarget.valueAsNumber)}
-            />
-          </label>
-          <label>
-            Level <output>{volume()}%</output>
+            Level <output>{s.volume()}%</output>
             <input
               type="range"
               min="0"
               max="100"
-              disabled={starting()}
-              value={volume()}
-              onInput={(e) => {
-                adjustVolume(e.currentTarget.valueAsNumber);
-              }}
+              value={s.volume()}
+              onInput={(e) => s.setVolume(e.currentTarget.valueAsNumber)}
             />
           </label>
-        </div>
-        <div class="keys">
-          {pitches.map((name, i) => (
-            <button
-              {...playable([i])}
-              class={name.includes("♯") ? "black" : "white"}
-              style={{ left: `${positions[i]! * 12.5}%` }}
-              aria-label={`${name}${octave() + (i === 12 ? 1 : 0)}`}
-              aria-pressed={active().includes(base() + i) ? "true" : "false"}
-              disabled={!live()}
-            >
-              {letters[i]}
-            </button>
-          ))}
-        </div>
-        <div class="row footer">
-          <button {...playable([0, 4, 7])} disabled={!live()}>
-            Hold C major
-          </button>
-          <span>Play with A–K or hold the keys above.</span>
-          <button disabled={!live()} onClick={() => select(index())}>
-            Panic <kbd>Esc</kbd>
+          <button class="power" onClick={() => void s.toggle()}>
+            {s.starting() ? "Cancel" : s.live() ? "Stop audio" : "Start audio"}
           </button>
         </div>
-      </section>
-      <a class="credits" href="./NOTICES.txt" target="_blank" rel="noreferrer">
-        Firmware credits
-      </a>
+      </header>
+      {s.error() && <p role="alert">{s.error()}. Try starting audio again.</p>}
+      <div class="workspace">
+        <Browser session={s} />
+        <div class="workbench">
+          <section aria-label="Comparison">
+            <div class="row">
+              <h2>Compare</h2>
+              <div class="mode">
+                <button
+                  aria-pressed={!s.matching() ? "true" : "false"}
+                  onClick={() => s.setMatching(false)}
+                >
+                  Raw
+                </button>
+                <button
+                  aria-pressed={s.matching() ? "true" : "false"}
+                  onClick={() => s.setMatching(true)}
+                >
+                  Matched
+                </button>
+              </div>
+            </div>
+            <div class="slots">
+              {([0, 1] as const).map((i) => {
+                const sound = () => s.pair()[i];
+                return (
+                  <button
+                    class="card"
+                    aria-pressed={s.slot() === i ? "true" : "false"}
+                    onClick={() => s.setSlot(i)}
+                  >
+                    <span class="row">
+                      <b>{i === 0 ? "A" : "B"}</b>
+                      <small>
+                        {s.matching() ? db(s.trim(sound())) : "Raw"}
+                      </small>
+                    </span>
+                    <strong>{sound().name}</strong>
+                    <small>
+                      {sources[sound().source]} · {sound().engine.toUpperCase()}
+                    </small>
+                  </button>
+                );
+              })}
+            </div>
+            <div class="row correction">
+              <label>
+                Fine trim <output>{db(s.details().trim)}</output>
+                <input
+                  type="range"
+                  min="-12"
+                  max="12"
+                  step="0.5"
+                  disabled={!s.matching()}
+                  value={s.details().trim}
+                  onInput={(e) =>
+                    s.update(s.current().key, {
+                      trim: e.currentTarget.valueAsNumber,
+                    })
+                  }
+                />
+              </label>
+              <button
+                class="plain"
+                disabled={!s.matching() || !s.details().trim}
+                onClick={() => s.update(s.current().key, { trim: 0 })}
+              >
+                Reset
+              </button>
+            </div>
+          </section>
+          <Keyboard session={s} />
+          <Notebook session={s} />
+        </div>
+      </div>
+      <footer class="row">
+        <span>Notes and favourites stay in this browser.</span>
+        <a href="./NOTICES.txt" target="_blank" rel="noreferrer">
+          Firmware credits
+        </a>
+      </footer>
     </main>
   );
 }

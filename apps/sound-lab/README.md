@@ -1,28 +1,29 @@
 # Plaything Sound Lab
 
-An interactive feasibility test for the [sound inventory](../../docs/research/sound-inventory.md). Play one instrument at a time through its own synthesis and effects. This is a research client, not another backend for `@plaything/instrument`.
+Browse, compare and curate **551 playable synth presets**: 158 from SLOOP 3, 138 media-independent LOOM-8 sounds and 255 from PEAK, including both INIT entries. Jacquard is represented only by the LOOM originals. Kits and the 38 LOOM presets that need sample media aren't in this bank. This is a research app, not another backend for `@plaything/instrument`.
 
 ## Try it
 
-From the repository root, with Node 24 and the workspace dependencies installed:
+From the repository root with Node 24 and workspace dependencies installed:
 
 ```sh
 pnpm --filter sound-lab dev
 ```
 
-Use localhost or HTTPS in a browser with AudioWorklet and WebAssembly. No firmware toolchain or vendor checkout is needed to play or build the app.
+Use localhost or HTTPS with AudioWorklet and WebAssembly. Normal use and builds need no vendor checkout or firmware compiler.
 
-1. Choose an instrument and one of its six sounds. Start with a low **Level** and click **Start audio**. There is no loudness matching. The same level can sound very different across instruments.
-2. Play the white keys with **A S D F G H J K**, the black keys with **W E T Y U**, or use mouse or touch. Hold **C major** to send three notes. Octave and velocity apply to new attacks.
-3. Try SLOOP **Supersaw**, LOOM **Dusty Pad** and PEAK **Super Wide**, first on a single key, then on a chord. Try **Reese** sounds two octaves lower. Release to hear tails. Change presets or press **Esc** to cut sound. **Stop audio** closes the session.
-
-The selection is intentionally small. No two-slot comparison, catalog editor, MIDI, sequencing or persistence yet. [Phase 1 results](../../docs/research/sound-lab.md) cover real-time feasibility, not a listening verdict.
+1. Click **Start audio**. A starts on LOOM **dirty reese**, B on PEAK **REESE**. Lower the octave twice for bass. Hold a key, then press **1** or **2** to switch the monitored slot without retriggering. Both slots keep playing, including release tails.
+2. Choose the slot you want to replace. Click a result or use **Prev** / **Next**. That slot starts the new sound with any held pitches and their original velocities; the other slot is untouched. Search by name, role, source, engine or notes. Enter loads the first result. Filters combine.
+3. **Matched** starts on. Compare with **Raw** at a low listening level: PEAK Reese, for example, gets considerably louder. Raw retains factory effects and removes all [matching corrections](CALIBRATION.md). Use **Fine trim** in Matched mode to fix remaining differences by ear. This adjustment follows the preset, not the slot.
+4. Play white keys with **A S D F G H J K**, black keys with **W E T Y U**, or use touch or mouse. **Hold C major** sends three notes. Octave and velocity apply to new on-screen and computer-keyboard attacks. Typing in form fields won't play notes.
+5. Optional **Connect MIDI** requests input access. Connected devices use their own pitches and velocities. Note-off, sustain, all notes off and hotplug are supported. No MIDI output, clock, recording or SysEx. **Esc** cuts both slots; **Stop audio** closes the session and disconnects MIDI.
+6. Star a sound, write notes, or type a new or existing collection name and press **Add**. Use the library filter to revisit those sounds. Removing the last member removes the collection. The library and manual trims are local to this browser and origin (`sound-lab:library:v1`), not synced. Clearing site data removes them. Slot choices and listening level reset on reload.
 
 ## How it runs
 
-- **SLOOP 3** uses the public [Plaything API](../../packages/instrument/README.md) for live notes on track 1, with its own worklet, master and firmware. No transport is started.
-- **LOOM-8** and **PEAK** use [separate C hosts](native/) and a [lab-only AudioWorklet](assets/reference.mjs). The browser compiles only the selected module. The processor instantiates it with the selected factory ID and reports ready after its first render. A preset change or panic creates a fresh reference instance, discarding all effect tails. Changing instruments closes the previous player.
-- All paths request stereo at 44.1 kHz. The references expect 128-frame browser quanta. LOOM fills two quanta per native render to preserve its original return timing. No LOOM sample media or kits. PEAK runs its full eight-voice configuration serially, with arp latch disabled so key-up releases the sound.
+- The lab creates one 44.1 kHz context, compiles three modules and starts two independent [processors](assets/reference.mjs). They receive the same note events; the [monitor](src/audio.ts) fades between their stereo outputs. Messages are not guaranteed to land on the same sample. Loading a different preset replaces only its instance, not the other slot's clock or DSP.
+- SLOOP uses the [packaged renderer](../../packages/instrument/assets/worklet.mjs) directly, with track 1 and master 1, so the comparison gain is **after** its limiter. This is a deliberate internal dependency of this lab, not a public API. [Phase 1](../../docs/research/sound-lab.md) used `Plaything.create()`, which owns its context and destination.
+- LOOM and PEAK use [independent C hosts](native/). LOOM renders its native 256 frames across two 128-frame browser quanta. PEAK runs its eight-voice configuration serially and disables arp latch so key-up releases the sound. The [sound inventory](../../docs/research/sound-inventory.md) describes the differences to listen for.
 
 ## Verify and rebuild
 
@@ -31,11 +32,16 @@ pnpm --filter sound-lab test
 pnpm --filter sound-lab build
 ```
 
-The [tests](test/reference.test.mjs) exercise the actual reference processor and packaged WASM in Node with a stub port. For byte comparisons, compile the [LOOM](../../docs/research/loom.md) and [PEAK](../../docs/research/peak.md) research probes first, then pass absolute paths to the **native executables**:
+The [processor tests](test/reference.test.mjs) exercise the actual lab renderer with a stub Node message port. For optional byte comparisons and catalog regeneration, compile the [LOOM](../../docs/research/loom.md) and [PEAK](../../docs/research/peak.md) research probes, then set absolute paths to the **native executables**:
 
 ```sh
-LOOM_PROBE=/path/to/loom/probe PEAK_PROBE=/path/to/peak/probe pnpm --filter sound-lab test
+export LOOM_PROBE=/path/to/loom/probe PEAK_PROBE=/path/to/peak/probe
+pnpm --filter sound-lab test
+pnpm --filter sound-lab catalog
+pnpm --filter sound-lab calibrate
 ```
+
+[Catalog generation](scripts/catalog.mjs) uses native preset IDs, not display numbers. SLOOP roles are assigned by hand; LOOM and PEAK loader categories are grouped for browsing. Treat roles as starting points, not evidence of synthesis equivalence. Regenerate catalog before calibration after a bank change. Review any native ID reassignment before using existing libraries.
 
 For native changes only, use Bash, Python 3 and Emscripten with its Binaryen tools. From the root on a fresh checkout:
 
@@ -46,7 +52,7 @@ git -C vendor/peak-fm1 submodule update --init fm1-base
 pnpm --filter sound-lab references:build
 ```
 
-Or set `LOOM_INCLUDE` and `PEAK_INCLUDE` to the `include/` directories from their respective pinned `fm1-base` revisions. They are **not** interchangeable. The scripts regenerate `assets/loom.wasm` and `assets/peak.wasm` only. Keep these files, the vendor pins, [sound IDs](src/sounds.ts) and [notices](public/NOTICES.txt) in sync. Normal builds never rebuild firmware.
+Or set `LOOM_INCLUDE` and `PEAK_INCLUDE` to the `include/` directories from their respective pinned `fm1-base` revisions. They are **not** interchangeable. The scripts regenerate `assets/loom.wasm` and `assets/peak.wasm` only. Keep these files, the vendor pins, [sound IDs](assets/catalog.json) and [notices](public/NOTICES.txt) in sync. Normal builds never rebuild firmware.
 
 ## Distribution
 

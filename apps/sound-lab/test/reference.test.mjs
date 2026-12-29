@@ -1,24 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { runInNewContext } from "node:vm";
-import { sounds } from "../src/sounds.ts";
+import { modules, offline } from "../scripts/offline.mjs";
+import { sounds } from "../src/catalog.ts";
 
-const asset = (name) =>
-  readFileSync(new URL(`../assets/${name}`, import.meta.url));
-let Reference;
-runInNewContext(asset("reference.mjs").toString(), {
-  sampleRate: 44100,
-  AudioWorkletProcessor: class {
-    messages = [];
-    port = { postMessage: (value) => this.messages.push(value) };
-  },
-  registerProcessor(name, processor) {
-    assert.equal(name, "lab-reference");
-    Reference = processor;
-  },
-});
+// Phase 1 fixtures also have matching native reference captures.
+const selected = {
+  loom: [10, 35, 74, 43, 23, 148],
+  peak: [70, 118, 2, 78, 106, 102],
+};
 
 // Optional independent oracle: the two native research probes have different
 // output layouts. Compare their floating point mix, not LOOM's integer codec tap.
@@ -46,10 +36,12 @@ function native(probe, source, id, chord, frames) {
 }
 
 for (const source of ["loom", "peak"]) {
-  const module = new WebAssembly.Module(asset(`${source}.wasm`));
+  const module = modules[source];
   const probe = process.env[`${source.toUpperCase()}_PROBE`];
-  const make = (preset) =>
-    new Reference({ processorOptions: { module, preset, source } });
+  const make = (id) => offline(source, id);
+  const bank = selected[source].map((id) =>
+    sounds.find((s) => s.key === `${source}:${id}`),
+  );
   const left = new Float32Array(128),
     right = new Float32Array(128);
   const render = (node) => node.process([], [[left, right]]);
@@ -58,7 +50,7 @@ for (const source of ["loom", "peak"]) {
   test(`${source}: no imports, bad presets fail, shutdown stops processing`, () => {
     assert.deepEqual(WebAssembly.Module.imports(module), []);
     assert.throws(() => make(-1), /Unsupported/);
-    const node = make(sounds[source][0].id);
+    const node = make(bank[0].id);
     assert.equal(render(node), true);
     assert.deepEqual(node.messages, ["ready"]);
     send(node, { type: "stop" });
@@ -66,7 +58,7 @@ for (const source of ["loom", "peak"]) {
   });
 
   test(`${source}: key-up after a retrigger lets the sound decay`, () => {
-    const node = make(sounds[source][0].id);
+    const node = make(bank[0].id);
     function second() {
       let peak = 0;
       for (let i = 0; i < 345; i++) {
@@ -90,11 +82,11 @@ for (const source of ["loom", "peak"]) {
   });
 
   test(`${source}: a new preset clears held notes and tails`, () => {
-    const node = make(sounds[source][0].id);
+    const node = make(bank[0].id);
     send(node, { type: "note", pitch: 60, velocity: 100 });
     for (let i = 0; i < 100; ++i) render(node);
     assert.ok(left.some(Boolean));
-    send(node, { type: "reset", preset: sounds[source][1].id });
+    send(node, { type: "reset", preset: bank[1].id });
     for (let i = 0; i < 20; ++i) {
       render(node);
       assert.ok(
@@ -104,7 +96,7 @@ for (const source of ["loom", "peak"]) {
     }
   });
 
-  for (const { id, name } of sounds[source]) {
+  for (const { id, name } of bank) {
     test(`${source}: ${name} live note and chord${probe ? " vs native" : ""}`, () => {
       // Match the gate and capture lengths in docs/research/{loom,peak}/probe.c.
       const blocks = source === "loom" ? 517 * 2 : 689;

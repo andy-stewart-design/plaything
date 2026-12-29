@@ -1,128 +1,103 @@
-import { Plaything } from "@plaything/instrument";
-
+import worklet from "../assets/reference.mjs?worker&url";
+import sloop from "../../../packages/instrument/assets/sloop3.wasm?url";
 import loom from "../assets/loom.wasm?url";
 import peak from "../assets/peak.wasm?url";
-import worklet from "../assets/reference.mjs?url&no-inline";
-import { sounds, sources, type Source } from "./sounds";
+import type { Sound, Source } from "./catalog";
 
-type Failure = (error: Error) => void;
+const urls = { sloop, loom, peak };
+export type Slot = 0 | 1;
+export type Pair = [Sound, Sound];
 
-async function startSloop(index: number, volume: number, fail: Failure) {
-  const player = await Plaything.create();
-  try {
-    const synth = player.track(1).instrument("synth");
-    function select(i: number) {
-      const { engine, name } = sounds.sloop[i]!;
-      player.panic();
-      synth.engine(engine, name);
-    }
-    player.addEventListener("error", (e) =>
-      fail(
-        new Error(e instanceof ErrorEvent ? e.message : "SLOOP audio failed"),
-      ),
-    );
-    player.set("master", volume);
-    select(index);
-    return {
-      select,
-      volume: (gain: number) => player.set("master", gain),
-      note: (pitch: number, velocity: number) =>
-        velocity ? synth.noteOn(pitch, velocity) : synth.noteOff(pitch),
-      close: () => player.dispose(),
-    };
-  } catch (error) {
-    await player.dispose();
-    throw error;
-  }
-}
-
-async function compile(url: string, signal: AbortSignal) {
-  const response = await fetch(url, { signal });
+async function compile(source: Source, signal: AbortSignal) {
+  const response = await fetch(urls[source], { signal });
   if (!response.ok)
-    throw new Error(`Couldn't load ${url} (${response.status})`);
+    throw new Error(`Could not load ${source} (${response.status})`);
   return WebAssembly.compile(await response.arrayBuffer());
 }
 
-async function startReference(
-  source: "loom" | "peak",
-  index: number,
-  volume: number,
-  fail: Failure,
+// Both slots stay connected and receive the same gestures, including key-ups
+// while inaudible. Switching A/B only moves the post-render monitor gains.
+export async function startAudio(
+  pair: Pair,
+  fail: (error: Error) => void,
   signal: AbortSignal,
 ) {
   const context = new AudioContext({
     sampleRate: 44100,
     latencyHint: "interactive",
   });
-  const cancel = () => void context.close().catch(console.error);
-  signal.addEventListener("abort", cancel, { once: true });
-  const preset = (i: number) => sounds[source][i]!.id;
+  const close = () => void context.close().catch(console.error);
+  signal.addEventListener("abort", close, { once: true });
   try {
-    const [, module] = await Promise.all([
+    const [sloop, loom, peak] = await Promise.all([
+      compile("sloop", signal),
+      compile("loom", signal),
+      compile("peak", signal),
       context.resume(),
-      compile(source === "loom" ? loom : peak, signal),
       context.audioWorklet.addModule(worklet),
     ]);
-    const gain = context.createGain();
-    gain.gain.value = volume;
-    gain.connect(context.destination);
-    const node = new AudioWorkletNode(context, "lab-reference", {
-      numberOfInputs: 0,
-      outputChannelCount: [2],
-      processorOptions: { module, source, preset: preset(index) },
+    signal.throwIfAborted();
+    const modules = { sloop, loom, peak };
+    const options = ({ source, id }: Sound) => ({
+      source,
+      preset: id,
     });
-    // Don't enable the keys until the processor has delivered a real block.
-    await new Promise<void>((resolve, reject) => {
-      signal.throwIfAborted();
-      signal.addEventListener("abort", () => reject(signal.reason), {
-        once: true,
+    const channels = pair.map((sound) => {
+      const node = new AudioWorkletNode(context, "lab-reference", {
+        numberOfInputs: 0,
+        outputChannelCount: [2],
+        processorOptions: { ...options(sound), modules },
       });
-      let ready = false;
-      function failed(error: Error) {
-        if (ready) fail(error);
-        else reject(error);
-      }
-      node.onprocessorerror = () =>
-        failed(new Error(`${sources[source]} audio processor failed`));
-      node.port.onmessage = ({ data }) => {
-        if (data === "ready") {
-          ready = true;
-          resolve();
-        } else if (data.error) failed(new Error(data.error));
-      };
-      node.connect(gain);
+      const gain = context.createGain();
+      gain.gain.value = 0;
+      const ready = new Promise<void>((resolve, reject) => {
+        let started = false;
+        const error = (reason: Error) =>
+          started ? fail(reason) : reject(reason);
+        signal.addEventListener("abort", () => reject(signal.reason), {
+          once: true,
+        });
+        node.onprocessorerror = () =>
+          error(new Error("Audio processor failed"));
+        node.port.onmessageerror = () =>
+          error(new Error("Audio communication failed"));
+        node.port.onmessage = ({ data }) => {
+          if (data === "ready") {
+            started = true;
+            resolve();
+          } else if (data.error) error(new Error(data.error));
+        };
+      });
+      node.connect(gain).connect(context.destination);
+      return { node, gain: gain.gain, ready };
     });
+    await Promise.all(channels.map((channel) => channel.ready));
     return {
-      select: (i: number) =>
-        node.port.postMessage({ type: "reset", preset: preset(i) }),
-      volume: (value: number) =>
-        gain.gain.setTargetAtTime(value, context.currentTime, 0.005),
-      note: (pitch: number, velocity: number) =>
-        node.port.postMessage({ type: "note", pitch, velocity }),
-      close() {
-        node.onprocessorerror = null;
-        node.port.onmessage = null;
-        node.port.postMessage({ type: "stop" });
-        node.disconnect();
-        return context.close();
+      monitor(slot: Slot, level: number) {
+        const time = context.currentTime;
+        channels.forEach(({ gain }, i) => {
+          gain.setTargetAtTime(i === slot ? level : 0, time, 0.003);
+        });
       },
+      replace(slot: Slot, sound: Sound, notes: ReadonlyMap<number, number>) {
+        const { node, gain } = channels[slot]!;
+        // Don't play a new attack through the previous preset's boost.
+        gain.cancelScheduledValues(context.currentTime);
+        gain.setValueAtTime(0, context.currentTime);
+        node.port.postMessage({ type: "reset", ...options(sound) });
+        for (const [pitch, velocity] of notes)
+          node.port.postMessage({ type: "note", pitch, velocity });
+      },
+      note(pitch: number, velocity: number) {
+        for (const { node } of channels)
+          node.port.postMessage({ type: "note", pitch, velocity });
+      },
+      close,
     };
   } catch (error) {
-    if (!signal.aborted) await context.close();
+    if (!signal.aborted) close();
     throw error;
   } finally {
-    signal.removeEventListener("abort", cancel);
+    signal.removeEventListener("abort", close);
   }
-}
-
-export function startAudio(
-  source: Source,
-  index: number,
-  volume: number,
-  fail: Failure,
-  signal: AbortSignal,
-) {
-  return source === "sloop"
-    ? startSloop(index, volume, fail)
-    : startReference(source, index, volume, fail, signal);
 }

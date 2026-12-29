@@ -4,6 +4,7 @@ Research records **what we learned**. The [architecture index](../architecture.m
 
 | Question                                                                 | Start here                                                      |
 | ------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| How close are preset levels after fixed trim?                            | [Sound Lab calibration](../../apps/sound-lab/CALIBRATION.md)    |
 | Can we play the three instruments in real time?                          | [Sound Lab feasibility and limits](sound-lab.md)                |
 | What should we compare first across Plaything, LOOM-8 and PEAK?          | [Sound inventory and listening tests](sound-inventory.md)       |
 | Which LOOM-8 sounds rely on stereo synthesis, inserts or shared returns? | [LOOM-8 factory bank, effects and render tests](loom.md)        |
