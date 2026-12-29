@@ -2,11 +2,12 @@ import worklet from "../assets/reference.mjs?worker&url";
 import sloop from "../../../packages/instrument/assets/sloop3.wasm?url";
 import loom from "../assets/loom.wasm?url";
 import peak from "../assets/peak.wasm?url";
-import type { Sound, Source } from "./catalog";
+import type { Source } from "./catalog";
+import { changes, type Patch } from "./patch";
 
 const urls = { sloop, loom, peak };
 export type Slot = 0 | 1;
-export type Pair = [Sound, Sound];
+export type Pair = [Patch, Patch];
 
 async function compile(source: Source, signal: AbortSignal) {
   const response = await fetch(urls[source], { signal });
@@ -38,15 +39,16 @@ export async function startAudio(
     ]);
     signal.throwIfAborted();
     const modules = { sloop, loom, peak };
-    const options = ({ source, id }: Sound) => ({
-      source,
-      preset: id,
+    const options = (patch: Patch) => ({
+      source: patch.sound.source,
+      preset: patch.sound.id,
+      changes: changes(patch),
     });
-    const channels = pair.map((sound) => {
+    const channels = pair.map((patch) => {
       const node = new AudioWorkletNode(context, "lab-reference", {
         numberOfInputs: 0,
         outputChannelCount: [2],
-        processorOptions: { ...options(sound), modules },
+        processorOptions: { ...options(patch), modules },
       });
       const gain = context.createGain();
       gain.gain.value = 0;
@@ -79,12 +81,18 @@ export async function startAudio(
           gain.setTargetAtTime(i === slot ? level : 0, time, 0.003);
         });
       },
-      replace(slot: Slot, sound: Sound, notes: ReadonlyMap<number, number>) {
+      edit(slot: Slot, before: Patch, next: Patch) {
+        channels[slot]!.node.port.postMessage({
+          type: "edit",
+          changes: changes(next, before),
+        });
+      },
+      replace(slot: Slot, patch: Patch, notes: ReadonlyMap<number, number>) {
         const { node, gain } = channels[slot]!;
         // Don't play a new attack through the previous preset's boost.
         gain.cancelScheduledValues(context.currentTime);
         gain.setValueAtTime(0, context.currentTime);
-        node.port.postMessage({ type: "reset", ...options(sound) });
+        node.port.postMessage({ type: "reset", ...options(patch) });
         for (const [pitch, velocity] of notes)
           node.port.postMessage({ type: "note", pitch, velocity });
       },

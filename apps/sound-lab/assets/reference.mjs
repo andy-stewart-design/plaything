@@ -2,6 +2,8 @@
 // Use the packaged SLOOP renderer so the lab can switch *after* its limiter.
 import { Renderer } from "../../../packages/instrument/assets/worklet.mjs";
 
+import { sloopEditor } from "./sloop-edit.mjs";
+
 class Audition extends AudioWorkletProcessor {
   constructor({ processorOptions }) {
     super();
@@ -20,6 +22,7 @@ class Audition extends AudioWorkletProcessor {
       try {
         if (data.type === "stop") this.stopped = true;
         else if (data.type === "reset") this.load(data);
+        else if (data.type === "edit") this.edit(data.changes);
         else if (data.type === "note") this.note(data.pitch, data.velocity);
       } catch (error) {
         this.stopped = true;
@@ -28,7 +31,7 @@ class Audition extends AudioWorkletProcessor {
     };
   }
 
-  load({ source = this.source, preset }) {
+  load({ source = this.source, preset, changes = [] }) {
     this.source = source;
     const module = this.modules[source];
     this.events = 0;
@@ -36,13 +39,20 @@ class Audition extends AudioWorkletProcessor {
       this.memory = null;
       this.dsp = new Renderer(module, sampleRate, 1);
       this.dsp.send(["preset", 0, preset]);
+      this.setControl = sloopEditor(this.dsp);
     } else {
       const { exports } = new WebAssembly.Instance(module);
       if (!exports.init(preset))
         throw new Error("Unsupported reference preset");
       this.dsp = exports;
       this.memory = new Float32Array(exports.memory.buffer);
+      this.setControl = exports.edit;
     }
+    this.edit(changes);
+  }
+
+  edit(changes) {
+    for (const [id, value] of changes) this.setControl(id, value);
   }
 
   note(pitch, velocity) {

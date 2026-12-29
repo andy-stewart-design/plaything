@@ -3,6 +3,16 @@ import { startAudio, type Pair, type Slot } from "./audio";
 import { sounds, type Sound } from "./catalog";
 import { connectMidi } from "./midi";
 import {
+  change,
+  controls,
+  readVariations,
+  saveVariation,
+  deleteVariation,
+  type Patch,
+  type Control,
+  type Variation,
+} from "./patch";
+import {
   collectionNames,
   emptyLibrary,
   entry,
@@ -24,16 +34,52 @@ function loadLibrary() {
   }
 }
 
+function loadVariations() {
+  try {
+    return { ...readVariations(localStorage), error: "" };
+  } catch (reason) {
+    return { items: [] as Variation[], skipped: 0, error: String(reason) };
+  }
+}
+
 export function createSession() {
   const [pair, setPair] = createSignal<Pair>([
-    initial("loom:35"),
-    initial("peak:118"),
+    { sound: initial("loom:35"), edits: {} },
+    { sound: initial("peak:118"), edits: {} },
   ]);
   const [slot, setSlot] = createSignal<Slot>(0);
-  const current = () => pair()[slot()];
+  const patch = () => pair()[slot()];
+  const current = createMemo(() => patch().sound);
+  const parameters = createMemo(() => controls(current()));
+  const [variations, setVariations] = createSignal(loadVariations());
+  // Override keys are integer control IDs, so JSON always orders them numerically.
+  const signature = (p: Patch) => p.sound.key + ":" + JSON.stringify(p.edits);
+  const savedPatches = createMemo(
+    () => new Map(variations().items.map((v) => [signature(v), v])),
+  );
+  const variation = (p: Patch) => savedPatches().get(signature(p));
+  function save(name: string) {
+    try {
+      saveVariation(localStorage, patch(), name);
+      setVariations(loadVariations());
+      return true;
+    } catch (reason) {
+      setVariations({ ...variations(), error: String(reason) });
+      return false;
+    }
+  }
+  function remove(name: string) {
+    if (!window.confirm(`Delete “${name}” from this browser?`)) return;
+    try {
+      deleteVariation(localStorage, name);
+      setVariations(loadVariations());
+    } catch (reason) {
+      setVariations({ ...variations(), error: String(reason) });
+    }
+  }
   const [state, setState] = createSignal<"off" | "starting" | "live">("off");
   const [error, setError] = createSignal("");
-  const [volume, setVolume] = createSignal(25);
+  const [volume, setVolume] = createSignal(50);
   const [matching, setMatching] = createSignal(true);
   const [velocity, setVelocity] = createSignal(100);
   const [octave, setOctave] = createSignal(4);
@@ -109,13 +155,36 @@ export function createSession() {
   function releaseAll() {
     for (const id of held.keys()) release(id);
   }
-  function select(sound: Sound) {
-    if (starting() || sound === current()) return;
-    const next: Pair = [...pair()];
-    next[slot()] = sound;
-    setPair(next);
-    player?.replace(slot(), sound, sounding);
+  function apply(target: Slot, next: Patch) {
+    if (starting()) return;
+    const before = pair()[target];
+    const updated: Pair = [...pair()];
+    updated[target] = next;
+    setPair(updated);
+    if (before.sound === next.sound) player?.edit(target, before, next);
+    else player?.replace(target, next, sounding);
   }
+  function load(next: Patch, target = slot()) {
+    if (starting()) return;
+    const before = pair()[target];
+    if (
+      Object.keys(before.edits).length &&
+      !variation(before) &&
+      !window.confirm(`Discard unsaved edits in ${target === 0 ? "A" : "B"}?`)
+    )
+      return;
+    apply(target, next);
+    setSlot(target);
+  }
+  function select(sound: Sound) {
+    if (sound !== current() || Object.keys(patch().edits).length)
+      load({ sound, edits: {} });
+  }
+  function edit(control: Control, value: number) {
+    apply(slot(), change(patch(), control, value));
+  }
+  const reset = () => apply(slot(), { sound: current(), edits: {} });
+  const copy = () => load(patch(), slot() === 0 ? 1 : 0);
   function clear() {
     held.clear();
     sounding.clear();
@@ -209,6 +278,16 @@ export function createSession() {
     slot,
     setSlot,
     current,
+    patch,
+    parameters,
+    edit,
+    reset,
+    copy,
+    save,
+    load,
+    remove,
+    variations,
+    variation,
     select,
     live,
     starting,

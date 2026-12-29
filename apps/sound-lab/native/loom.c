@@ -24,6 +24,7 @@ void plat_cpu2_sync(void) {}
 
 enum { BLOCK = 256, QUANTUM = 128, TRACK = 1, MIDI_COUNT = 128 };
 static int ready;
+static uint8_t bypassed[4], requested_mix[4];
 static uint32_t held[MIDI_COUNT];
 static uint32_t next_tag = 1;
 static int32_t pcm[BLOCK * 2];
@@ -54,6 +55,10 @@ int init(int id)
     engine_lookahead(0);
     engine_init(&pats, proj_par);
     project_apply();
+    requested_mix[0] = ppar[TRACK][TP_CMIX];
+    requested_mix[1] = ppar[TRACK][TP_S2MIX];
+    requested_mix[2] = ppar[AUX_FX1][TP_CMIX];
+    requested_mix[3] = ppar[AUX_FX2][TP_CMIX];
     // Same setup block and return lag as the native reference.
     engine_render(pcm, BLOCK, 4096);
     ready = 1;
@@ -91,4 +96,97 @@ const float *render(void)
     }
     offset = (offset + QUANTUM) % BLOCK;
     return stereo;
+}
+
+// IDs below NALLTRK*NTP address native parameters; bypasses retain the
+// requested mix separately so editing a mix while bypassed is deterministic.
+static int mix_track(int b) { return b < 2 ? TRACK : AUX_FX1 + b - 2; }
+static int mix_param(int b) { return b == 1 ? TP_S2MIX : TP_CMIX; }
+static int mix_bypass(int track, int param)
+{
+    for (int b = 0; b < 4; ++b)
+        if (track == mix_track(b) && param == mix_param(b)) return b;
+    return -1;
+}
+// The generator walks the same parameter pages as the instrument. Only
+// offer engine-specific pages on engines that read those bytes.
+static const struct { const char *group; int first, last, engine; } pages[] = {
+    {"Engine", TP_E1, TP_E4, -1}, {"Engine", TP_X1, TP_X4, -1},
+    {"Pitch", TP_OCT, TP_OCT, -1},
+    {"Oscillator 2", TP_O2FINE, TP_O2WAVE, EG_KNIT},
+    {"Modulation", TP_KSYNC, TP_KSUB, EG_KNIT},
+    {"Engine", TP_KANALOG, TP_KANALOG, EG_KNIT},
+    {"Operators", TP_ROPS, TP_RFB, EG_RAYON},
+    {"Morph", TP_KSYNC, TP_KSUB, EG_TARTAN},
+    {"Amplitude envelope", TP_A, TP_R, -1},
+    {"Filter envelope", TP_FA, TP_FR, -1},
+    {"Filter", TP_CUT, TP_FTYPE, -1}, {"Filter", TP_HPF, TP_HPF, -1},
+    {"Mix", TP_VOLUME, TP_VOLUME, -1}, {"Mix", TP_LEVEL, TP_PAN, -1},
+    {"Returns", TP_SEND1, TP_SEND2, -1}
+};
+const char *control_group(unsigned page)
+{
+    return page < sizeof pages / sizeof pages[0] ? pages[page].group : NULL;
+}
+int control_id(unsigned page, int offset)
+{
+    if (!control_group(page)) return -1;
+    int engine = pages[page].engine;
+    if (engine >= 0 && engine != ppar[TRACK][TP_ENGINE]) return -1;
+    int param = pages[page].first + offset;
+    return param <= pages[page].last ? TRACK * NTP + param : -1;
+}
+
+static int effect(int b) { return ppar[mix_track(b)][TP_SLOT[b == 1][SL_EF]]; }
+const char *control_fx_label(int b)
+{
+    int ef = effect(b);
+    return ef > 0 && ef < NEF ? nm_at(EF_N, ef) : NULL;
+}
+int control_slot_param(int b, int knob)
+{
+    int base = mix_track(b) * NTP;
+    if (knob == 0) return base + mix_param(b);
+    // A tempo division and a ring ratio don't use ordinary knob units.
+    int kind = EFX[effect(b)].kind[knob - 1];
+    if (kind == EK_DIV || kind == EK_RATIO) return -1;
+    return base + TP_SLOT[b == 1][SL_K1 + knob - 1];
+}
+int control_bypass(int b) { return NALLTRK * NTP + b; }
+
+static const tp_info_t *info(int id) { return tp_info_par(id % NTP, ppar[id / NTP]); }
+int control_value(int id) { return ppar[id / NTP][id % NTP]; }
+int control_min(int id) { return info(id)->lo; }
+int control_max(int id) { return info(id)->hi; }
+const char *control_name(int id) { return TXT(info(id)->name); }
+const char *control_choice(int id, int value)
+{
+    const tp_info_t *i = info(id);
+    return i->kind == PK_NAMES ? nm_at(i->names, value - i->lo) : NULL;
+}
+
+static void set_now(int track, int param, int value)
+{
+    ppar[track][param] = (uint8_t)value;
+    apply_param(track, param, value);
+}
+void edit(int id, int value)
+{
+    if (!ready) return;
+    if (id >= NALLTRK * NTP && id < NALLTRK * NTP + 4) {
+        int b = id - NALLTRK * NTP;
+        if (value < 0 || value > 1) return;
+        bypassed[b] = (uint8_t)value;
+        set_now(mix_track(b), mix_param(b), value ? 0 : requested_mix[b]);
+        return;
+    }
+    int track = id / NTP, param = id % NTP;
+    if (id < 0 || (track != TRACK && track != AUX_FX1 && track != AUX_FX2)) return;
+    if (value < control_min(id) || value > control_max(id)) return;
+    int b = mix_bypass(track, param);
+    if (b >= 0) {
+        requested_mix[b] = (uint8_t)value;
+        if (bypassed[b]) return;
+    }
+    set_now(track, param, value);
 }

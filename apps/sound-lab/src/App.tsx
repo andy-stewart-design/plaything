@@ -1,6 +1,7 @@
-import { createSignal, For, onSettled } from "solid-js";
+import { createMemo, createSignal, For, onSettled } from "solid-js";
 import { Browser } from "./Browser";
 import { sources } from "./catalog";
+import { controls } from "./patch";
 import { createSession, type Session } from "./session";
 import "./App.css";
 
@@ -277,7 +278,21 @@ export default function App() {
             </div>
             <div class="slots">
               {([0, 1] as const).map((i) => {
-                const sound = () => s.pair()[i];
+                const patch = () => s.pair()[i];
+                const sound = createMemo(() => patch().sound);
+                const octave = createMemo(() =>
+                  controls(sound()).find(
+                    (c) => c.group === "Pitch" && c.label === "Octave",
+                  ),
+                );
+                const transpose = () => {
+                  const c = octave();
+                  if (!c) return "";
+                  const offset =
+                    c.choices?.[(patch().edits[c.id] ?? c.value) - c.min];
+                  return offset && offset !== "0" ? ` · ${offset} oct` : "";
+                };
+                const saved = createMemo(() => s.variation(patch()));
                 return (
                   <button
                     class="card"
@@ -290,9 +305,15 @@ export default function App() {
                         {s.matching() ? db(s.trim(sound())) : "Raw"}
                       </small>
                     </span>
-                    <strong>{sound().name}</strong>
+                    <strong>{saved()?.name ?? sound().name}</strong>
+                    {Object.keys(patch().edits).length > 0 && (
+                      <small>
+                        {saved() ? "From " + sound().name : "Edited · unsaved"}
+                      </small>
+                    )}
                     <small>
                       {sources[sound().source]} · {sound().engine.toUpperCase()}
+                      {transpose()}
                     </small>
                   </button>
                 );
@@ -329,7 +350,7 @@ export default function App() {
         </div>
       </div>
       <footer class="row">
-        <span>Notes and favourites stay in this browser.</span>
+        <span>Notes, favourites and variations stay in this browser.</span>
         <a href="./NOTICES.txt" target="_blank" rel="noreferrer">
           Firmware credits
         </a>

@@ -13,12 +13,15 @@ app=apps/sound-lab
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 
+cp "$src/engine.c" "$src/fx.c" "$out/"
+python3 "$app/native/peak-patch.py" "$out"
+
 # No reactor startup or JS runtime; init handles all DSP initialization.
 emcc -O2 -ffp-contract=off -std=gnu99 -DPLAT_HOST -I"$inc" -I"$src" \
-    "$app/native/peak.c" "$src"/{engine,fx,params,presets,seq,wave}.c -lm \
+    "$app/native/peak.c" "$out"/{engine,fx}.c "$src"/{params,presets,seq,wave}.c -lm \
     --no-entry -nostartfiles -Wl,--no-entry -sSUPPORT_LONGJMP=0 \
     -sFILESYSTEM=0 -sMALLOC=none -sINITIAL_MEMORY=2097152 -sSTACK_SIZE=65536 \
-    -sEXPORTED_FUNCTIONS=_init,_note_on,_note_off,_render -o "$out/peak.wasm"
+    -sEXPORTED_FUNCTIONS=_init,_note_on,_note_off,_render,_edit,_control_value,_control_min,_control_max -o "$out/peak.wasm"
 
 # Emscripten exports its internal function table by default; keep it private.
 "$(em-config BINARYEN_ROOT)/bin/wasm-opt" --enable-bulk-memory --enable-nontrapping-float-to-int \

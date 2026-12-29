@@ -14,10 +14,24 @@ Use localhost or HTTPS with AudioWorklet and WebAssembly. Normal use and builds 
 
 1. Click **Start audio**. A starts on LOOM **dirty reese**, B on PEAK **REESE**. Lower the octave twice for bass. Hold a key, then press **1** or **2** to switch the monitored slot without retriggering. Both slots keep playing, including release tails.
 2. Choose the slot you want to replace. Click a result or use **Prev** / **Next**. That slot starts the new sound with any held pitches and their original velocities; the other slot is untouched. Search by name, role, source, engine or notes. Enter loads the first result. Filters combine.
-3. **Matched** starts on. Compare with **Raw** at a low listening level: PEAK Reese, for example, gets considerably louder. Raw retains factory effects and removes all [matching corrections](CALIBRATION.md). Use **Fine trim** in Matched mode to fix remaining differences by ear. This adjustment follows the preset, not the slot.
+3. **Matched** starts on. Compare with **Raw** at a low listening level: PEAK Reese, for example, gets considerably louder. Raw keeps the current effects and bypasses and removes all [matching corrections](CALIBRATION.md). Use **Fine trim** in Matched mode to fix remaining differences by ear. This adjustment follows the preset, not the slot.
 4. Play white keys with **A S D F G H J K**, black keys with **W E T Y U**, or use touch or mouse. **Hold C major** sends three notes. Octave and velocity apply to new on-screen and computer-keyboard attacks. Typing in form fields won't play notes.
 5. Optional **Connect MIDI** requests input access. Connected devices use their own pitches and velocities. Note-off, sustain, all notes off and hotplug are supported. No MIDI output, clock, recording or SysEx. **Esc** cuts both slots; **Stop audio** closes the session and disconnects MIDI.
 6. Star a sound, write notes, or type a new or existing collection name and press **Add**. Use the library filter to revisit those sounds. Removing the last member removes the collection. The library and manual trims are local to this browser and origin (`sound-lab:library:v1`), not synced. Clearing site data removes them. Slot choices and listening level reset on reload.
+
+## Edit and compare
+
+1. Search for LOOM **dusty pad** in A. Open **Edit A**, then **Copy to B**. This copies the current patch and switches monitoring to B. Lower **Level**, hold a note and move **Width** to zero. Compare with **1** / **2**, then try **Voices** (copies _within_ each note). On **juno pad**, try bypassing the Juno insert instead. A nonzero LOOM octave appears on the slot card.
+2. Lighted **Bypass** buttons skip that processing. Parameters remain editable while bypassed. Click a changed value to return it to its factory setting, or **Reset edits** for all parameters and bypasses in the monitored slot. Neither operation restarts the voice or rewinds an envelope, oscillator or tail. Some changes only become audible on a new note.
+3. Name your edit and **Save variation**. Use **Load variation** to recall it in either slot, even after a page reload. Changing a saved patch makes an unsaved edit; save under a new name to keep both. **Delete** forgets the saved copy, not the sound in the slot. Browsing away from unsaved edits asks for confirmation. Reloading the page discards unsaved edits.
+
+Variations are local to this origin, stored separately by name under `sound-lab:variation:v1:`. Each records the factory key, engine/control revision and sparse overrides, including bypasses. Unknown or incompatible records stay in storage and are not applied. Notes, favourites, collections and fine trim still belong to the **factory preset**. Matching uses its existing calibration, not a new measurement of your variation. Edits can change loudness substantially.
+
+The editor exposes a selection of native parameters, not every modulation, routing or voice setting:
+
+- **LOOM:** active engine pages, envelopes, filter, mix, sends and populated effects. Bypass sets an insert or return mix to zero, including Tape's pitch wobble. A muted return can still process audio. The two returns belong to the slot's project.
+- **PEAK:** oscillators, mixer, filter, envelopes, spread and effect controls. Bypass chorus, delay and reverb to hear the patch **with** bus distortion. Voice drive and bus distortion have separate switches. Spatial processors pause while bypassed; tails may resume.
+- **SLOOP:** engine controls and three send amounts. Bypassing a send stops new input without clearing its tail. These are not algorithm settings.
 
 ## How it runs
 
@@ -38,6 +52,7 @@ The [processor tests](test/reference.test.mjs) exercise the actual lab renderer 
 export LOOM_PROBE=/path/to/loom/probe PEAK_PROBE=/path/to/peak/probe
 pnpm --filter sound-lab test
 pnpm --filter sound-lab catalog
+pnpm --filter sound-lab controls
 pnpm --filter sound-lab calibrate
 ```
 
@@ -52,7 +67,9 @@ git -C vendor/peak-fm1 submodule update --init fm1-base
 pnpm --filter sound-lab references:build
 ```
 
-Or set `LOOM_INCLUDE` and `PEAK_INCLUDE` to the `include/` directories from their respective pinned `fm1-base` revisions. They are **not** interchangeable. The scripts regenerate `assets/loom.wasm` and `assets/peak.wasm` only. Keep these files, the vendor pins, [sound IDs](assets/catalog.json) and [notices](public/NOTICES.txt) in sync. Normal builds never rebuild firmware.
+Or set `LOOM_INCLUDE` and `PEAK_INCLUDE` to the `include/` directories from their respective pinned `fm1-base` revisions. They are **not** interchangeable. The scripts regenerate `assets/loom.wasm` and `assets/peak.wasm` only. The [PEAK build patch](native/peak-patch.py) inserts bypass checks after modulation in temporary source copies, not in the checkout.
+
+After a host, control or bank change, run `pnpm --filter sound-lab controls` to regenerate `assets/controls.json` from the initialized references and packaged SLOOP metadata. This needs no native probes. Update the revision in [patch.ts](src/patch.ts) before reassigning a parameter ID or changing its meaning. Keep these files, the vendor pins, [sound IDs](assets/catalog.json) and [notices](public/NOTICES.txt) in sync. Normal builds never rebuild firmware.
 
 ## Distribution
 
