@@ -2,6 +2,8 @@
 
 [Research](README.md) · Source inspection and untested ideas · [Modulation](modulation.md)
 
+For measured insert and send bypass comparisons at `052be23`, see [the LOOM-8 study](loom.md). This earlier study uses `1e1f17d`.
+
 ## Start with what's already in SLOOP
 
 SLOOP already has [shared chorus, ping-pong delay and an eight-line feedback reverb](https://github.com/isod89/sloop3-fm1/blob/c49c4b94cb1934c33ade4a68c4936be85817d72d/engine/fx.c), [track inserts and a rhythmic slicer](https://github.com/isod89/sloop3-fm1/blob/c49c4b94cb1934c33ade4a68c4936be85817d72d/engine/trackfx.c), and [master performance effects](https://github.com/isod89/sloop3-fm1/blob/c49c4b94cb1934c33ade4a68c4936be85817d72d/engine/master.c) including reverse, tape stop, loops and freeze. Some insert and slicer buffers are pooled: eight assignable tracks do not guarantee eight simultaneous instances of every effect.
