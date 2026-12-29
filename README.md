@@ -1,9 +1,10 @@
 # Plaything
 
-Plaything is a programmable music environment for the browser. Both apps use the same [TypeScript instrument](packages/instrument/README.md), powered by SLOOP 3 firmware.
+Plaything is a programmable music environment for the browser. The sequencer and sound check use the same [TypeScript instrument](packages/instrument/README.md), powered by SLOOP 3 firmware.
 
 - [Sequencer](apps/sequencer/README.md): edit eight tracks in the grid or run JavaScript in the scratchpad. Each Run starts with a fresh `Score` named `thing`.
 - [Sound check](apps/sound-check/README.md): audition synths and drum kits. After **Start audio**, `window.thing` is the live `Plaything` instance.
+- [Sound Lab](apps/sound-lab/README.md): play a small selection of Plaything, LOOM-8 and PEAK patches. The two reference renderers are isolated from the instrument package.
 
 Try this in the sequencer scratchpad:
 
@@ -24,7 +25,7 @@ Use Node 24 and the pnpm version pinned in `package.json`. The apps and package 
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm --filter sequencer dev    # or: pnpm --filter sound-check dev
+pnpm --filter sequencer dev    # or: sound-check, sound-lab
 ```
 
 ## Verification
@@ -34,6 +35,7 @@ pnpm check
 pnpm lint
 pnpm --filter @plaything/instrument test
 pnpm --filter sequencer exec node --test test/scratchpad.test.ts
+pnpm --filter sound-lab test
 pnpm build
 ```
 
@@ -56,7 +58,7 @@ pnpm firmware:test
 - **Sync** exports the catalog from the same source and copies it alongside the WASM, worklet, licenses and credits. A worklet-only change needs sync and test, not a new WASM build.
 - **Test** checks the packaged files against the build and a fresh catalog without overwriting them, compares native and WASM audio, and exercises Jacquard, the worklet and score swaps.
 
-Publish the firmware commit in the **fork first**, then update the submodule pin and matching assets together in Plaything. When distributing an app, provide the corresponding source and ship all four notices from `packages/instrument/assets/` alongside the build. Vite does not copy those files automatically. For example, after `pnpm build`:
+Publish the firmware commit in the **fork first**, then update the submodule pin and matching assets together in Plaything. When distributing an app, provide the corresponding source and ship all four notices from `packages/instrument/assets/` alongside the build. The sequencer and sound check do not copy those files automatically. Sound Lab includes the notices and has [additional source requirements](apps/sound-lab/README.md#distribution). For example, after `pnpm build`:
 
 ```sh
 cp packages/instrument/assets/*.txt apps/sequencer/dist/

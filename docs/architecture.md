@@ -1,6 +1,6 @@
 # Plaything architecture
 
-Plaything is a programmable music environment for the browser. Today, two proof-of-concept apps use the instrument from TypeScript. The direction is code-first; the apps do not define instrument policy. SLOOP 3 renders the audio and keeps musical time. The open question is how to keep feeding that sequencer new music as a composition evolves.
+Plaything is a programmable music environment for the browser. The sequencer, sound check and Sound Lab use the instrument from TypeScript. The direction is code-first; the apps do not define instrument policy. SLOOP 3 renders the audio and keeps musical time. The open question is how to keep feeding that sequencer new music as a composition evolves.
 
 ## Decision records
 
@@ -30,6 +30,8 @@ The [research index](research/README.md) separates source comparisons, measured 
 - **Composition and performance:** [Loom effects and other features](research/loom-effects-and-features.md).
 
 ## What runs today
+
+[Sound Lab](../apps/sound-lab/README.md) can switch between this path and isolated reference renderers for LOOM-8 and PEAK. Those are [audition experiments](research/sound-lab.md), not additional playback systems in `@plaything/instrument`.
 
 ```text
 Main thread                                  Audio thread

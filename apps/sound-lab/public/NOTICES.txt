@@ -1,0 +1,61 @@
+Plaything Sound Lab — firmware and reference renders
+
+The hosts and build scripts are in apps/sound-lab/native/ in the matching
+Plaything checkout (https://github.com/andy-stewart-design/plaything).
+See apps/sound-lab/README.md for the source layout and rebuild instructions.
+Keep the matching source available alongside any distributed build.
+
+SLOOP 3 — packaged @plaything/instrument
+https://github.com/andy-stewart-design/sloop3-fm1/tree/74f5a832059032be4c7ca046991bbf6dbd070312
+See LICENSE.txt (GPLv3), CREDITS-SAMPLES.txt, LOOM-NOTICE.txt and MPL-2.0.txt.
+
+PEAK — ArchivOne (MPL-2.0, see MPL-2.0.txt)
+https://github.com/infoarchivio01-cpu/peak-fm1/tree/044211bfa3d8c5371535c0d6480af5bb76f5a995
+fm1-base by Charles Vestal (MPL-2.0):
+https://github.com/charlesvestal/fm1-base/tree/6701f09b64f5ae2ec0f1a79f69b8b72af5f19bd5
+Sound Lab adds a serial WebAssembly host, live gates and stereo float output.
+The host disables the arpeggiator latch on patch load.
+
+LOOM-8 — Copyright (C) 2026 Charles Vestal
+https://github.com/charlesvestal/fm1-loom/tree/052be23ee0eec5adaa0196c2691715b8cbaf1493
+fm1-base by Charles Vestal (MPL-2.0):
+https://github.com/charlesvestal/fm1-base/tree/3d3fb891c18234ad376cbc5086ec130f2c811c25
+The linked LOOM module as a whole is GPL-3.0-only (see LICENSE.txt).
+Individual files retain their licenses including MPL-2.0 and MIT. See the
+pinned LOOM-8 LICENSING.md for upstream provenance. Sound Lab adds a serial
+WebAssembly host with empty sample metadata, live note tags and a stereo
+float output adapter. No LOOM sample bank or recordings are embedded.
+
+Acid: Charles Vestal's X0X via schwung-303, based on Open303 by Robin Schmidt,
+jc303 by midilab, dm-Rat by Dave Mollen and Optimist by Henri David.
+909: athousanddetails' 9W9 via X0X, from ER-99 by Matthew Cieplak, with
+sampler changes after Optimist. Plate reverb and delay slew after 9W9 by
+athousanddetails, used in LOOM-8 under MPL-2.0 with the author's permission.
+
+MIT-licensed components in LOOM-8:
+Copyright (c) 2009 Robin Schmidt (www.rs-met.com) — Open303
+Copyright 2012 Emilie Gillet — Mutable Instruments Braids
+Copyright (c) 2025 Charles Vestal — PSXVerb
+Copyright (c) 2026 Charles Vestal — NuSaw, Chordism and ports
+Copyright (c) 2026 Open-XY contributors — Trance Gate
+Copyright (c) 2026 Branislav Đalić — MACHINEDRUM
+Copyright (c) 2026 Matt Estela — Sophie; digisophie
+Copyright (c) 2026 digisophie contributors — Sophie
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -68,7 +68,7 @@ Plaything counts come from flattening `engines[].presets` in [factory.json](../.
 
 ## First Sound Lab session
 
-**Proposal, not a description of an existing app.** Start with these four comparisons. Each asks a different question. Keep the original sounds as references even when testing a simpler reconstruction.
+**Proposed listening tests.** [Sound Lab phase 1](sound-lab.md) supports live input on a subset of these sounds, one instrument at a time. A/B, bypass controls and editing are not implemented. Start with these four comparisons. Each asks a different question. Keep the original sounds as references even when testing a simpler reconstruction.
 
 1. **Is the width in the voice or the effects?** Compare Plaything `SUPERSAW`, Knit `dusty pad` and `juno pad`, PEAK `SUPER SAW` and `SUPER WIDE`. First one held key, then a chord. With processing bypassed, change only Knit Width, then separately PEAK density, spread and unison on a single patch. Don't treat two presets as a one-knob experiment. If the difference survives, compare the stereo voice with its mono fold-down.
 2. **Can a common rack preserve a favourite bass?** Compare ANALOG `REESE`, Knit `dirty reese` and PEAK `REESE` on short, sustained and overlapping low notes. Knit has three primary saws and Drive → Phaser. PEAK uses dense saws and a sine, distortion and chorus, without whole-voice unison. Keep PEAK bus distortion for an extra take with spatial effects off. Restore one stage at a time before blaming the oscillator.
