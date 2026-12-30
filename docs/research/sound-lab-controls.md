@@ -4,6 +4,12 @@
 
 **Since the audit:** the [lab guide](../../apps/sound-lab/README.md) describes the added LOOM and SLOOP controls. The gaps below refer to the baseline above.
 
+## LOOM FX follow-up
+
+**Source inspection** at pinned LOOM `1e1f17d`: [`fx_process_lag`](../../vendor/fm1-loom/app/dsp/fx.c) returns silence for an Off effect; return filters process its input, and [`ret_after`](../../vendor/fm1-loom/app/engine.c) feeds FX1 output into FX2 before the FX1 return level. Thus the lab hides Off return controls but exposes the feed even when FX1 is bypassed. Return filter values are native positions, not a common Hz scale. Reverb mode and Phaser style remain fixed because pool allocation can refuse changes without safe editor feedback or replay; delay memory is also finite.
+
+**Measured:** the Sound Lab Node offline tests render preset 10 at 120 BPM with FX1 send enabled, comparing 400 blocks after changing each return filter and FX1-to-FX2 feed; each changes PCM. This confirms an effect in that workload, not a calibrated frequency response or a guarantee of delay length.
+
 ## Three sounds to try
 
 - **LOOM-8 `vowel pad` (`loom:63`).** Scan reads 40, but a free-running sine LFO moves it (speed 22, amount 90). The [recipe](../../vendor/fm1-loom/tools/presets/jacquard.py#L14-L17) assigns it to the second engine knob. [Track modulation](../../vendor/fm1-loom/app/dsp/synth.c#L4750-L4824) advances during rendering without sequencer playback. The editor exposes Scan, not the source or assignment.

@@ -162,3 +162,82 @@ test("LOOM Mix labels retain native IDs and ranges", () => {
     ],
   );
 });
+
+test("LOOM FX metadata includes extras, native divisions and return routing", () => {
+  const node = offline("loom", 10);
+  const cs = controls(node.dsp, {}, true);
+  for (const prefix of ["Insert 1", "Insert 2"]) {
+    const type = cs.find((c) => c.group.startsWith(prefix) && c.selector);
+    const fields = (name) =>
+      cs.filter(
+        (c) =>
+          c.selectorId === type.id && c.mode === type.choices.indexOf(name),
+      );
+    assert.deepEqual(
+      fields("gate").map((c) => c.label),
+      ["pattern", "rate", "length", "vary", "smooth", "swing"],
+    );
+    assert.equal(
+      fields("gate").find((c) => c.label === "rate").display[45],
+      "1/16",
+    );
+    assert.equal(
+      fields("ring").find((c) => c.label === "ratio").display[64],
+      "2:1",
+    );
+    assert.deepEqual(
+      fields("phaser")
+        .slice(-2)
+        .map((c) => c.label),
+      ["feedback", "sync"],
+    );
+  }
+  const delay = cs.filter((c) => c.group === "Return 1 · delay");
+  assert.equal(delay.find((c) => c.label === "time").display[83], "1/8");
+  for (const name of [
+    "fine",
+    "width",
+    "wobble",
+    "smear",
+    "Low Cut",
+    "High Cut",
+    "Send to FX2",
+  ])
+    assert.ok(
+      delay.some((c) => c.label === name),
+      name,
+    );
+  const reverb = cs.filter((c) => c.group === "Return 2 · reverb");
+  assert.ok(reverb.some((c) => c.label === "damp"));
+  assert.ok(!reverb.some((c) => ["type", "Send to FX2"].includes(c.label)));
+  for (const c of cs.filter((c) =>
+    ["Low Cut", "High Cut", "Send to FX2"].includes(c.label),
+  )) {
+    assert.deepEqual([c.min, c.max], [0, 127]);
+    assert.equal(node.dsp.control_value(c.id), c.value);
+    node.dsp.edit(c.id, 127 - c.value);
+    assert.equal(node.dsp.control_value(c.id), 127 - c.value);
+    node.dsp.edit(c.id, c.value);
+    assert.equal(node.dsp.control_value(c.id), c.value);
+  }
+});
+
+test("LOOM return filters and FX1 feed change rendered audio", () => {
+  for (const label of ["Low Cut", "High Cut", "Send to FX2"]) {
+    const a = offline("loom", 10),
+      b = offline("loom", 10);
+    const cs = controls(a.dsp, {});
+    for (const n of [a, b]) {
+      n.dsp.tempo(120);
+      for (const c of cs.filter((c) => c.group === "Returns"))
+        n.dsp.edit(c.id, c.label === "fx_1" ? 127 : 0);
+      note(n);
+    }
+    const field = cs.find(
+      (c) => c.group.startsWith("Return 1 ·") && c.label === label,
+    );
+    a.dsp.edit(field.id, label === "High Cut" ? 127 : 0);
+    b.dsp.edit(field.id, label === "High Cut" ? 0 : 127);
+    assert.notDeepEqual(render(a, 400), render(b, 400), label);
+  }
+});

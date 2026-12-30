@@ -172,13 +172,21 @@ const char *control_fx_label(int b)
 }
 int control_slot_param(int b, int knob)
 {
-    if (b < 0 || b >= 4 || knob < 0 || knob > 3) return -1;
-    int base = mix_track(b) * NTP;
+    if (b < 0 || b >= 4 || knob < 0 || knob > 7) return -1;
+    int base = mix_track(b) * NTP, q = b == 1, ef = effect(b);
     if (knob == 0) return base + mix_param(b);
-    // A tempo division and a ring ratio don't use ordinary knob units.
-    int kind = EFX[effect(b)].kind[knob - 1];
-    if ((kind == EK_DIV && effect(b) != EF_GATE) || kind == EK_RATIO) return -1;
-    return base + TP_SLOT[b == 1][SL_K1 + knob - 1];
+    if (ef <= EF_OFF || ef >= NEF) return -1;
+    // Mode changes can require a new pool allocation; do not expose them
+    // until the editor can report refusals and replay accepted edits safely.
+    if ((ef == EF_REVERB && knob == 4) || (ef == EF_PHASER && knob == 5)) return -1;
+    const char *name = efx_knob_word(ef, ppar[mix_track(b)][TP_SLOT[q][SL_X1]], knob - 1);
+    if (!name || txt0(name) == '-') return -1;
+    return base + TP_SLOT[q][knob <= 3 ? SL_K1 + knob - 1 : SL_X1 + knob - 4];
+}
+int control_return_param(int b, int index)
+{
+    if (b < 2 || b > 3 || index < 0 || index > 2 || (index == 2 && b != 2)) return -1;
+    return mix_track(b) * NTP + (index == 0 ? TP_FENV : index == 1 ? TP_CUT : TP_SEND2);
 }
 int control_bypass(int b) { return NALLTRK * NTP + b; }
 
@@ -208,10 +216,17 @@ int control_value(int id)
     }
     return par[p];
 }
-int control_min(int id) { return info(id)->lo; }
+static int return_param(int id)
+{
+    int t = id / NTP, p = id % NTP;
+    return (t == AUX_FX1 || t == AUX_FX2) &&
+        (p == TP_FENV || p == TP_CUT || (t == AUX_FX1 && p == TP_SEND2));
+}
+int control_min(int id) { return return_param(id) ? 0 : info(id)->lo; }
 int control_max(int id)
 {
     int p = id % NTP;
+    if (return_param(id)) return 127;
     if (p == TP_LTYPE) return LT_DRIFT; // No drum or metro triggers for pump.
     if (p == TP_LDEST && routed()) return 1;
     if (p == TP_LX && routed()) return NLFO_TARGET - 1;
@@ -268,6 +283,11 @@ void edit(int id, int value)
     int track = id / NTP, param = id % NTP;
     if (id < 0 || (track != TRACK && track != AUX_FX1 && track != AUX_FX2)) return;
     if (value < control_min(id) || value > control_max(id)) return;
+    for (int q = 0; q < (track == TRACK ? 2 : 1); ++q) {
+        int ef = ppar[track][TP_SLOT[q][SL_EF]];
+        if ((ef == EF_REVERB && param == TP_SLOT[q][SL_X1]) ||
+            (ef == EF_PHASER && param == TP_SLOT[q][SL_X2])) return;
+    }
     if (track == TRACK && param == TP_VMODE && value != ppar[track][param]
         && ppar[track][TP_ENGINE] != EG_ACID) {
         // Release under the old mode so both poly voices and the mono stack

@@ -464,3 +464,41 @@ test("LOOM empty insert preserves an explicit zero mix across switching and repl
     delete data.patches[sound.key];
   }
 });
+
+test("LOOM FX extras survive variations and reset with insert type", () => {
+  const sound = sounds.find((s) => s.key === "loom:10");
+  const factory = { sound, edits: {} };
+  const type = controls(sound).find(
+    (c) => c.group.startsWith("Insert 2") && c.resetOnSwitch,
+  );
+  let patch = change(factory, type, type.choices.indexOf("gate"));
+  let fields = controls(sound, patch.edits);
+  const vary = fields.find((c) => c.group === type.group && c.label === "vary");
+  const rate = fields.find((c) => c.group === type.group && c.label === "rate");
+  const cut = fields.find(
+    (c) => c.group.startsWith("Return 1 ·") && c.label === "Low Cut",
+  );
+  patch = change(change(change(patch, vary, 91), rate, 127), cut, 100);
+  const store = storage();
+  saveVariation(store, patch, "FX");
+  const loaded = readVariations(store).items[0];
+  assert.deepEqual(loaded.edits, patch.edits);
+  const fresh = offline("loom", sound.id),
+    live = offline("loom", sound.id);
+  for (const [id, value] of changes(loaded)) fresh.dsp.edit(id, value);
+  for (const [id, value] of changes(loaded, factory)) live.dsp.edit(id, value);
+  for (const n of [fresh, live]) {
+    n.dsp.tempo(120);
+    n.note(60, 100);
+  }
+  assert.deepEqual(render(fresh), render(live));
+  fields = controls(sound, loaded.edits);
+  patch = change(
+    loaded,
+    fields.find((c) => c.id === type.id),
+    type.choices.indexOf("drive"),
+  );
+  assert.equal(patch.edits[vary.id], undefined);
+  assert.equal(patch.edits[rate.id], undefined);
+  assert.equal(patch.edits[cut.id], 100);
+});

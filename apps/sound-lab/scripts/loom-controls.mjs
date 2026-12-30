@@ -8,7 +8,12 @@ export function controls(dsp, _sound, allModes = false) {
     return decoder.decode(bytes.subarray(ptr, bytes.indexOf(0, ptr)));
   }
   const result = [];
-  function add(id, group, label = text(dsp.control_name(id))) {
+  function add(
+    id,
+    group,
+    label = text(dsp.control_name(id)),
+    nativeDisplay = false,
+  ) {
     if (!label || label === "-") return;
     const min = dsp.control_min(id),
       max = dsp.control_max(id);
@@ -25,6 +30,7 @@ export function controls(dsp, _sound, allModes = false) {
         throw new Error(`Missing ${group} ${label} choice ${value}`);
     } else if (
       modulation ||
+      nativeDisplay ||
       (group.startsWith("Insert ") && label === "rate")
     ) {
       control.display = Array.from({ length: max - min + 1 }, (_, i) =>
@@ -107,10 +113,18 @@ export function controls(dsp, _sound, allModes = false) {
           if (choices[mode - min] && mode !== value) modes.push(mode);
       for (const mode of modes) {
         if (mode !== value) dsp.edit(id, mode);
-        for (let knob = 1; knob <= 3; knob++) {
+        for (let knob = 1; knob <= 7; knob++) {
           const param = dsp.control_slot_param(b, knob);
           if (param < 0) continue;
-          const field = add(param, group);
+          const name = text(dsp.control_name(param));
+          const currentEffect = text(dsp.control_fx_label(b));
+          const field = add(
+            param,
+            group,
+            name,
+            (currentEffect === "ring" && name === "ratio") ||
+              (currentEffect === "delay" && name === "time"),
+          );
           if (field) {
             field.mode = mode;
             field.selectorId = id;
@@ -119,9 +133,25 @@ export function controls(dsp, _sound, allModes = false) {
       }
     } else {
       add(dsp.control_slot_param(b, 0), group, "Mix");
-      for (let knob = 1; knob <= 3; knob++) {
+      for (let knob = 1; knob <= 7; knob++) {
         const id = dsp.control_slot_param(b, knob);
-        if (id >= 0) add(id, group);
+        if (id >= 0) {
+          const name = text(dsp.control_name(id));
+          add(
+            id,
+            group,
+            name,
+            (effect === "gate" && name === "rate") ||
+              (effect === "ring" && name === "ratio") ||
+              (effect === "delay" && name === "time"),
+          );
+        }
+      }
+    }
+    if (b >= 2) {
+      for (let i = 0; i < 3; i++) {
+        const id = dsp.control_return_param(b, i);
+        if (id >= 0) add(id, group, ["Low Cut", "High Cut", "Send to FX2"][i]);
       }
     }
     result.push({
