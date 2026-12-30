@@ -241,3 +241,226 @@ test("loading a variation applies overrides before replaying a held note", () =>
   assert.deepEqual(result, render(expected));
   assert.notDeepEqual(result, render(original));
 });
+
+test("independent selector pages reset, replay and validate active defaults", async () => {
+  const { default: data } = await import("../assets/controls.json", {
+    with: { type: "json" },
+  });
+  const sound = { ...factory.sound, key: "loom:fixture" };
+  const descriptors = [
+    {
+      id: 1,
+      group: "A",
+      label: "type",
+      min: 0,
+      max: 1,
+      choices: ["a", "b"],
+      selector: true,
+      resetOnSwitch: true,
+    },
+    {
+      id: 2,
+      group: "A",
+      label: "shared",
+      min: 0,
+      max: 10,
+      mode: 0,
+      selectorId: 1,
+    },
+    {
+      id: 2,
+      group: "A",
+      label: "shared",
+      min: 0,
+      max: 10,
+      mode: 1,
+      selectorId: 1,
+    },
+    {
+      id: 3,
+      group: "A",
+      label: "only b",
+      min: 0,
+      max: 3,
+      mode: 1,
+      selectorId: 1,
+    },
+    {
+      id: 11,
+      group: "B",
+      label: "type",
+      min: 0,
+      max: 1,
+      choices: ["a", "b"],
+      selector: true,
+      resetOnSwitch: true,
+    },
+    {
+      id: 12,
+      group: "B",
+      label: "shared",
+      min: 0,
+      max: 10,
+      mode: 0,
+      selectorId: 11,
+    },
+    {
+      id: 12,
+      group: "B",
+      label: "shared",
+      min: 0,
+      max: 10,
+      mode: 1,
+      selectorId: 11,
+    },
+  ];
+  const start = data.descriptors.length;
+  data.descriptors.push(...descriptors);
+  data.layouts.push(descriptors.map((_, i) => start + i));
+  data.patches[sound.key] = [data.layouts.length - 1, 0, 7, 2, 1, 0, 8, 3];
+  sounds.push(sound);
+  try {
+    const original = { sound, edits: {} };
+    const get = (patch, id) =>
+      controls(sound, patch.edits).find((c) => c.id === id);
+    let patch = change(original, get(original, 2), 9);
+    patch = change(patch, get(patch, 12), 10);
+    const before = patch;
+    patch = change(patch, get(patch, 1), 1);
+    assert.deepEqual(patch.edits, { 1: 1, 12: 10 });
+    assert.deepEqual(changes(patch, before), [
+      [1, 1],
+      [2, 2],
+      [3, 1],
+    ]);
+    assert.deepEqual(changes(patch), [
+      [1, 1],
+      [2, 2],
+      [3, 1],
+      [12, 10],
+    ]);
+    assert.strictEqual(
+      controls(sound, patch.edits),
+      controls(sound, { ...patch.edits, 12: 9 }),
+    );
+    const switchedBoth = change(patch, get(patch, 11), 1);
+    assert.deepEqual(switchedBoth.edits, { 1: 1, 11: 1 });
+    assert.deepEqual(changes(switchedBoth, patch), [
+      [11, 1],
+      [12, 3],
+    ]);
+    assert.deepEqual(changes(original, switchedBoth), [
+      [1, 0],
+      [11, 0],
+      [2, 7],
+      [12, 8],
+    ]);
+    const store = storage();
+    saveVariation(store, patch, "fixture");
+    assert.deepEqual(readVariations(store).items[0], {
+      ...patch,
+      name: "fixture",
+    });
+    const saved = JSON.parse(store.getItem("sound-lab:variation:v1:fixture"));
+    store.setItem(
+      "sound-lab:variation:v1:inactive",
+      JSON.stringify({ ...saved, edits: { 3: 2 } }),
+    );
+    assert.equal(readVariations(store).skipped, 1);
+  } finally {
+    sounds.pop();
+    delete data.patches[sound.key];
+    data.layouts.pop();
+    data.descriptors.splice(start);
+  }
+});
+
+test("LOOM insert selectors are independent and replay Gate with native defaults", () => {
+  const sound = sounds.find((s) => s.key === "loom:10");
+  const factory = { sound, edits: {} };
+  const slots = controls(sound).filter((c) => c.resetOnSwitch);
+  assert.equal(slots.length, 2);
+  const [a, b] = slots;
+  assert.notEqual(a.id, b.id);
+  assert.equal(b.choices[b.value], "off");
+  const gate = b.choices.indexOf("gate");
+  let patch = change(factory, b, gate);
+  let fields = controls(sound, patch.edits).filter((c) => c.group === b.group);
+  assert.ok(fields.find((c) => c.label === "Mix"));
+  assert.ok(fields.find((c) => c.label === "pattern").choices);
+  assert.ok(fields.find((c) => c.label === "rate").display);
+  const pattern = fields.find((c) => c.label === "pattern");
+  patch = change(patch, pattern, pattern.value === 0 ? 1 : 0);
+  patch = change(patch, a, a.choices.indexOf("drive"));
+  assert.equal(
+    controls(sound, patch.edits).find((c) => c.id === pattern.id).label,
+    "pattern",
+  );
+  const fresh = offline("loom", sound.id),
+    live = offline("loom", sound.id);
+  for (const [id, value] of changes(patch)) fresh.dsp.edit(id, value);
+  for (const [id, value] of changes(patch, factory)) live.dsp.edit(id, value);
+  for (const n of [fresh, live]) {
+    n.dsp.tempo(120);
+    n.note(60, 100);
+  }
+  assert.deepEqual(render(fresh), render(live));
+  const dry = offline("loom", sound.id);
+  dry.dsp.tempo(120);
+  dry.note(60, 100);
+  assert.notDeepEqual(render(dry), render(fresh));
+  fields = controls(sound, patch.edits);
+  patch = change(
+    patch,
+    fields.find((c) => c.id === b.id),
+    b.choices.indexOf("drive"),
+  );
+  assert.equal(patch.edits[pattern.id], undefined);
+});
+
+test("LOOM empty insert preserves an explicit zero mix across switching and replay", async () => {
+  const { default: data } = await import("../assets/controls.json", {
+    with: { type: "json" },
+  });
+  const sound = { ...factory.sound, key: "loom:zero-mix-fixture" };
+  const original = data.patches[factory.sound.key];
+  const values = [...original];
+  const base = controls(factory.sound);
+  const index = base.findIndex((c) => c.resetOnSwitch && c.value === 0);
+  const mixIndex = base.findIndex(
+    (c) => c.group === base[index].group && c.label === "Mix",
+  );
+  const position = data.layouts[values[0]].findIndex(
+    (i) => data.descriptors[i].id === base[mixIndex].id,
+  );
+  values[position + 1] = 0;
+  data.patches[sound.key] = values;
+  sounds.push(sound);
+  try {
+    const slot = controls(sound).find((c) => c.resetOnSwitch && c.value === 0);
+    const mix = controls(sound).find(
+      (c) => c.group === slot.group && c.label === "Mix",
+    );
+    const bypass = controls(sound).find(
+      (c) => c.group === slot.group && c.bypass,
+    );
+    const gate = slot.choices.indexOf("gate");
+    let patch = change({ sound, edits: {} }, slot, gate);
+    assert.equal(patch.edits[mix.id], 127);
+    patch = change(patch, mix, 0);
+    patch = change(patch, bypass, 1);
+    patch = change(patch, slot, 0);
+    const store = storage();
+    saveVariation(store, patch, "zero");
+    patch = readVariations(store).items[0];
+    patch = change(patch, slot, gate);
+    patch = change(patch, bypass, 0);
+    assert.equal(patch.edits[mix.id], 0);
+    const node = offline("loom", sound.id);
+    for (const [id, value] of changes(patch)) node.dsp.edit(id, value);
+    assert.equal(node.dsp.control_value(mix.id), 0);
+  } finally {
+    sounds.pop();
+    delete data.patches[sound.key];
+  }
+});

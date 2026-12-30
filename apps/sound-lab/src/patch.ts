@@ -2,28 +2,53 @@ import data from "../assets/controls.json" with { type: "json" };
 import { sounds, type Sound } from "./catalog.ts";
 
 export type Patch = { sound: Sound; edits: Record<number, number> };
-export type Control = (typeof data.descriptors)[number] & { value: number };
+// selectorId associates a dependent mode with its selector. Older descriptors
+// without it belong to the first selector. resetOnSwitch opts out of retaining
+// matching ID + label values when the selector changes.
+export type Control = (typeof data.descriptors)[number] & {
+  value: number;
+  selectorId?: number;
+  resetOnSwitch?: boolean;
+};
 
 const patches: Record<string, number[]> = data.patches;
-// Keep descriptor identities stable during a drag. LOOM's five LFO bytes
-// have different names, defaults and ranges depending on the selected type.
+// Cache each combination as well as each descriptor for stable drag identities.
 function layoutFor(sound: Sound) {
   const [layout, ...values] = patches[sound.key]!;
-  const all = data.layouts[layout!]!.map((i, position) => ({
+  const all: Control[] = data.layouts[layout!]!.map((i, position) => ({
     ...data.descriptors[i]!,
     value: values[position]!,
   }));
-  const selector = all.find((c) => c.selector);
-  if (!selector) return () => all;
-  const modes = selector.choices!.map((_, mode) =>
-    all.filter((c) => c.mode === undefined || c.mode === mode),
-  );
+  const selectors = all.filter((c) => c.selector);
+  const cache = new Map<string, Control[]>();
   return (edits: Record<number, unknown>) => {
-    const mode = edits[selector.id] ?? selector.value;
-    if (typeof mode !== "number" || !modes[mode])
-      throw new RangeError("Invalid mode");
-    return modes[mode];
+    const modes = selectors.map((selector) => {
+      const mode = edits[selector.id] ?? selector.value;
+      if (typeof mode !== "number" || !valid(selector, mode))
+        throw new RangeError("Invalid mode");
+      return mode;
+    });
+    const key = modes.join(",");
+    let result = cache.get(key);
+    if (!result) {
+      result = all.filter((c) => {
+        if (c.mode === undefined) return true;
+        const index =
+          c.selectorId === undefined
+            ? 0
+            : selectors.findIndex((selector) => selector.id === c.selectorId);
+        return index >= 0 && modes[index] === c.mode;
+      });
+      cache.set(key, result);
+    }
+    return result;
   };
+}
+
+function belongsTo(c: Control, selector: Control, firstSelector?: Control) {
+  return (
+    c.mode !== undefined && (c.selectorId ?? firstSelector?.id) === selector.id
+  );
 }
 
 const layouts = new Map<string, ReturnType<typeof layoutFor>>();
@@ -48,24 +73,62 @@ function valid(c: Control, value: number) {
   );
 }
 
+// A zero mix on a factory-empty insert can be an intentional edit, rather
+// than the unconfigured default. Preserve that distinction in sparse patches.
+function explicitEmptyMix(sound: Sound, c: Control) {
+  return (
+    c.label === "Mix" &&
+    c.value === 0 &&
+    controls(sound).some(
+      (selector) =>
+        selector.group === c.group &&
+        selector.resetOnSwitch &&
+        selector.value === 0,
+    )
+  );
+}
+
 export function change(patch: Patch, control: Control, value: number) {
   if (!valid(control, value)) throw new RangeError("Invalid control value");
   const edits = { ...patch.edits };
-  if (value === control.value) delete edits[control.id];
+  if (
+    value === control.value &&
+    !(value === 0 && explicitEmptyMix(patch.sound, control))
+  )
+    delete edits[control.id];
   else edits[control.id] = value;
-  if (control.selector) {
-    // Like LOOM's tp_keep_names, retain matching knobs only. Inactive
-    // overrides must never be replayed as the new mode's unrelated fields.
-    const old = controls(patch.sound, patch.edits).filter(
-      (c) => c.mode !== undefined,
+  if (
+    control.selector &&
+    (patch.edits[control.id] ?? control.value) !== value
+  ) {
+    const previousControls = controls(patch.sound, patch.edits);
+    // An initially empty insert becomes wet on first activation, matching the
+    // native host. Keep this explicit so reload and copy replay the same mix.
+    if (
+      control.resetOnSwitch &&
+      control.value === 0 &&
+      (patch.edits[control.id] ?? control.value) === 0 &&
+      value !== 0
+    ) {
+      const mix = previousControls.find(
+        (c) => c.group === control.group && c.label === "Mix",
+      );
+      if (mix && mix.value === 0 && edits[mix.id] === undefined)
+        edits[mix.id] = 127;
+    }
+    const firstSelector = previousControls.find((c) => c.selector);
+    const old = previousControls.filter((c) =>
+      belongsTo(c, control, firstSelector),
     );
     for (const c of old) delete edits[c.id];
-    for (const c of controls(patch.sound, edits)) {
-      if (c.mode === undefined) continue;
-      const previous = old.find((p) => p.id === c.id && p.label === c.label);
-      if (!previous) continue;
-      const retained = patch.edits[c.id] ?? previous.value;
-      if (retained !== c.value && valid(c, retained)) edits[c.id] = retained;
+    if (!control.resetOnSwitch) {
+      for (const c of controls(patch.sound, edits)) {
+        if (!belongsTo(c, control, firstSelector)) continue;
+        const previous = old.find((p) => p.id === c.id && p.label === c.label);
+        if (!previous) continue;
+        const retained = patch.edits[c.id] ?? previous.value;
+        if (retained !== c.value && valid(c, retained)) edits[c.id] = retained;
+      }
     }
   }
   return { sound: patch.sound, edits };
@@ -75,14 +138,28 @@ export function change(patch: Patch, control: Control, value: number) {
 // factory values for any overrides that were removed.
 export function changes(next: Patch, before?: Patch) {
   const result: [number, number][] = [];
-  let switched = false;
-  for (const c of controls(next.sound, next.edits)) {
+  const active = controls(next.sound, next.edits);
+  const firstSelector = active.find((c) => c.selector);
+  const switched = new Set<number>();
+  // Selectors always precede dependent writes, regardless of layout order.
+  for (const c of active.filter((c) => c.selector)) {
     const value = next.edits[c.id] ?? c.value;
-    const changed = value !== (before?.edits[c.id] ?? c.value);
-    // Send type first, then the complete new page, even for a return to
-    // factory values: the host resets these bytes on a mode change.
-    if (c.selector) switched = changed;
-    if (changed || (switched && c.mode !== undefined))
+    if (value !== (before?.edits[c.id] ?? c.value)) {
+      switched.add(c.id);
+      result.push([c.id, value]);
+    }
+  }
+  for (const c of active) {
+    if (c.selector) continue;
+    const value = next.edits[c.id] ?? c.value;
+    const owner = c.selectorId ?? firstSelector?.id;
+    if (
+      value !== (before?.edits[c.id] ?? c.value) ||
+      (explicitEmptyMix(next.sound, c) &&
+        next.edits[c.id] === 0 &&
+        before?.edits[c.id] !== 0) ||
+      (c.mode !== undefined && owner !== undefined && switched.has(owner))
+    )
       result.push([c.id, value]);
   }
   return result;
@@ -125,7 +202,11 @@ export function readVariations(storage: Storage) {
       const edits: Patch["edits"] = {};
       for (const [id, value] of Object.entries(saved.edits)) {
         const c = parameters.find((c) => String(c.id) === id);
-        if (!c || !valid(c, value) || value === c.value)
+        if (
+          !c ||
+          !valid(c, value) ||
+          (value === c.value && !explicitEmptyMix(sound, c))
+        )
           throw new Error("Invalid override");
         edits[c.id] = value;
       }

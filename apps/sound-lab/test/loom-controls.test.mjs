@@ -87,7 +87,14 @@ test("LOOM octave changes pitch and effect controls identify their native effect
     b = offline("loom", 10);
   const cs = controls(b.dsp, {});
   const oct = cs.find((c) => c.label === "Octave");
-  assert.ok(cs.some((c) => c.group === "Insert 1 · tape" && c.bypass));
+  assert.ok(
+    cs.some(
+      (c) =>
+        c.group === "Insert 1 · Effect" &&
+        c.label === "Type" &&
+        c.choices[c.value] === "tape",
+    ),
+  );
   b.dsp.edit(oct.id, oct.value === 4 ? 0 : 4);
   note(a);
   note(b);

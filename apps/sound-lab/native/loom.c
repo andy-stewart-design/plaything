@@ -24,7 +24,8 @@ void plat_cpu2_sync(void) {}
 
 enum { BLOCK = 256, QUANTUM = 128, TRACK = 1, MIDI_COUNT = 128 };
 static int ready;
-static uint8_t bypassed[4], requested_mix[4];
+static uint8_t bypassed[4], requested_mix[4], mix_edited[4], empty_mix[2];
+static uint8_t factory_type[2], factory_extra[2][4], factory_knob[2][3];
 static uint32_t held[MIDI_COUNT];
 static uint32_t next_tag = 1;
 static int32_t pcm[BLOCK * 2];
@@ -59,6 +60,12 @@ int init(int id)
     requested_mix[1] = ppar[TRACK][TP_S2MIX];
     requested_mix[2] = ppar[AUX_FX1][TP_CMIX];
     requested_mix[3] = ppar[AUX_FX2][TP_CMIX];
+    for (int b = 0; b < 2; ++b) {
+        empty_mix[b] = !ppar[TRACK][TP_SLOT[b][SL_EF]] && !requested_mix[b];
+        factory_type[b] = ppar[TRACK][TP_SLOT[b][SL_EF]];
+        for (int j = 0; j < 3; ++j) factory_knob[b][j] = ppar[TRACK][TP_SLOT[b][SL_K1 + j]];
+        for (int j = 0; j < 4; ++j) factory_extra[b][j] = ppar[TRACK][TP_SLOT[b][SL_X1 + j]];
+    }
     // Same setup block and return lag as the native reference.
     engine_render(pcm, BLOCK, 4096);
     ready = 1;
@@ -147,6 +154,16 @@ int control_id(unsigned page, int offset)
     return param <= pages[page].last ? TRACK * NTP + param : -1;
 }
 
+// Pool-free track effects, in the firmware catalog's display order.
+static const uint8_t insert_choices[] = {EF_OFF, EF_DRIVE, EF_RAT, EF_FOLD, EF_CRUSH,
+    EF_RING, EF_TILT, EF_TAPE, EF_SAMPLER, EF_LOFI, EF_TREMOLO, EF_GATE,
+    EF_PHASER, EF_UNIVIBE, EF_CHORUS, EF_JUNO, EF_AUTOWAH, EF_RUMBLE};
+int control_slot_type(int b) { return b >= 0 && b < 2 ? TRACK * NTP + TP_SLOT[b][SL_EF] : -1; }
+int control_insert_choice(int index)
+{
+    return index >= 0 && index < (int)sizeof insert_choices ? insert_choices[index] : -1;
+}
+const char *control_insert_name(int ef) { return ef >= 0 && ef < NEF ? nm_at(EF_N, ef) : NULL; }
 static int effect(int b) { return ppar[mix_track(b)][TP_SLOT[b == 1][SL_EF]]; }
 const char *control_fx_label(int b)
 {
@@ -155,11 +172,12 @@ const char *control_fx_label(int b)
 }
 int control_slot_param(int b, int knob)
 {
+    if (b < 0 || b >= 4 || knob < 0 || knob > 3) return -1;
     int base = mix_track(b) * NTP;
     if (knob == 0) return base + mix_param(b);
     // A tempo division and a ring ratio don't use ordinary knob units.
     int kind = EFX[effect(b)].kind[knob - 1];
-    if (kind == EK_DIV || kind == EK_RATIO) return -1;
+    if ((kind == EK_DIV && effect(b) != EF_GATE) || kind == EK_RATIO) return -1;
     return base + TP_SLOT[b == 1][SL_K1 + knob - 1];
 }
 int control_bypass(int b) { return NALLTRK * NTP + b; }
@@ -178,6 +196,8 @@ int control_value(int id)
 {
     const uint8_t *par = ppar[id / NTP];
     int p = id % NTP;
+    int b = mix_bypass(id / NTP, p);
+    if (b >= 0) return requested_mix[b];
     if (p == TP_LDEST && routed()) return !!(par[p] & LD_FREE);
     if (p == TP_LX && routed()) {
         int mod, lx;
@@ -254,6 +274,23 @@ void edit(int id, int value)
         // see their matching note-offs. Subsequent physical releases are harmless.
         for (int midi = 0; midi < MIDI_COUNT; midi++) note_off(midi);
     }
+    if (track == TRACK && (param == TP_SLOT[0][SL_EF] || param == TP_SLOT[1][SL_EF])) {
+        int q = param == TP_SLOT[1][SL_EF];
+        if (value == ppar[track][param]) return;
+        int need = value == EF_DELAY
+            ? efx_delay_blocks(EFX[value].def[0], EFX[value].xdef[0], seq_tempo(&seq), 0, 0)
+            : efx_need(value, EFX[value].xdef[0], 0);
+        if (!engine_fits(track, q, need)) return;
+        set_now(track, param, value);
+        for (int j = 0; j < 3; ++j) set_now(track, TP_SLOT[q][SL_K1 + j], value == factory_type[q] ? factory_knob[q][j] : EFX[value].def[j]);
+        for (int j = 0; j < 4; ++j) set_now(track, TP_SLOT[q][SL_X1 + j], value == factory_type[q] ? factory_extra[q][j] : EFX[value].xdef[j]);
+        if (value != EF_OFF && empty_mix[q] && !mix_edited[q]) {
+            requested_mix[q] = 127;
+            empty_mix[q] = 0;
+            if (!bypassed[q]) set_now(track, mix_param(q), 127);
+        }
+        return;
+    }
     if (param == TP_LTYPE) {
         // A mode reuses five bytes with different meanings. The editor sends
         // any retained values after the mode, in the same worklet message.
@@ -275,6 +312,7 @@ void edit(int id, int value)
     int b = mix_bypass(track, param);
     if (b >= 0) {
         requested_mix[b] = (uint8_t)value;
+        mix_edited[b] = 1;
         if (bypassed[b]) return;
     }
     set_now(track, param, value);
