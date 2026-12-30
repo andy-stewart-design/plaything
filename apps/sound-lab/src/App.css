@@ -334,15 +334,14 @@ kbd {
   z-index: 1;
 }
 .keys button[aria-pressed="true"] {
-  opacity: 1;
   background: var(--slot);
   color: #191b17;
 }
-.keys button:disabled:not([aria-pressed="true"]) {
+.keys button:disabled {
   opacity: 1;
   color: #85888b;
 }
-.keys .white:disabled:not([aria-pressed="true"]) {
+.keys .white:disabled {
   background: #bdbebb;
 }
 .footer,

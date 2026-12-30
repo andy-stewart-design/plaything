@@ -4,7 +4,6 @@ import loom from "../assets/loom.wasm?url";
 import peak from "../assets/peak.wasm?url";
 import type { Source } from "./catalog";
 import { changes, type Patch } from "./patch";
-import { grid, sampleRate, type Plan } from "./phrase";
 
 const urls = { sloop, loom, peak };
 export type Slot = 0 | 1;
@@ -23,10 +22,9 @@ export async function startAudio(
   pair: Pair,
   fail: (error: Error) => void,
   signal: AbortSignal,
-  progress: (id: number, position: number | null) => void,
 ) {
   const context = new AudioContext({
-    sampleRate,
+    sampleRate: 44100,
     latencyHint: "interactive",
   });
   const close = () => void context.close().catch(console.error);
@@ -70,8 +68,6 @@ export async function startAudio(
             started = true;
             resolve();
           } else if (data.error) error(new Error(data.error));
-          else if (data.id !== undefined)
-            progress(data.id, data.done ? null : data.position);
         };
       });
       node.connect(gain).connect(context.destination);
@@ -85,39 +81,18 @@ export async function startAudio(
           gain.setTargetAtTime(i === slot ? level : 0, time, 0.003);
         });
       },
-      play(id: number, patches: Pair, plan: Plan, loop: boolean) {
-        // Allow both worklets time to receive the score and initialize.
-        const start =
-          Math.ceil(((context.currentTime + 0.1) * sampleRate) / grid) * grid;
-        channels.forEach(({ node }, i) =>
-          node.port.postMessage({
-            type: "phrase",
-            id,
-            start,
-            plan,
-            loop,
-            report: i === 0,
-            ...options(patches[i]!),
-          }),
-        );
-      },
       edit(slot: Slot, before: Patch, next: Patch) {
         channels[slot]!.node.port.postMessage({
           type: "edit",
           changes: changes(next, before),
         });
       },
-      replace(
-        slot: Slot,
-        patch: Patch,
-        notes: ReadonlyMap<number, number>,
-        keepPhrase = false,
-      ) {
+      replace(slot: Slot, patch: Patch, notes: ReadonlyMap<number, number>) {
         const { node, gain } = channels[slot]!;
         // Don't play a new attack through the previous preset's boost.
         gain.cancelScheduledValues(context.currentTime);
         gain.setValueAtTime(0, context.currentTime);
-        node.port.postMessage({ type: "reset", ...options(patch), keepPhrase });
+        node.port.postMessage({ type: "reset", ...options(patch) });
         for (const [pitch, velocity] of notes)
           node.port.postMessage({ type: "note", pitch, velocity });
       },

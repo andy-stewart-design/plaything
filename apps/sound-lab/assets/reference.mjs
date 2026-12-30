@@ -21,19 +21,8 @@ class Audition extends AudioWorkletProcessor {
       if (this.stopped) return;
       try {
         if (data.type === "stop") this.stopped = true;
-        else if (data.type === "phrase") {
-          // Initialize now, but don't advance either fresh DSP until the
-          // shared audio-clock boundary (even if this message arrived first).
-          this.load(data);
-          this.run = data;
-          this.cursor = 0;
-          this.resume = false;
-          this.nextFrame = data.start;
-        } else if (data.type === "reset") {
-          if (!data.keepPhrase) this.run = null;
-          this.load(data);
-          this.resume = Boolean(this.run);
-        } else if (data.type === "edit") this.edit(data.changes);
+        else if (data.type === "reset") this.load(data);
+        else if (data.type === "edit") this.edit(data.changes);
         else if (data.type === "note") this.note(data.pitch, data.velocity);
       } catch (error) {
         this.stopped = true;
@@ -78,68 +67,10 @@ class Audition extends AudioWorkletProcessor {
     else this.dsp.note_off(pitch);
   }
 
-  // Runs before rendering. Progress messages are observations, never clocks.
-  advance(frame) {
-    const run = this.run;
-    const { plan, id, report } = run;
-    let position = frame - run.start;
-    if (position < 0) return false;
-    // Never leave a gate hanging (or silently shift one slot) if a message
-    // arrived late or a quantum was skipped.
-    if (frame !== this.nextFrame) {
-      this.stopped = true;
-      this.port.postMessage({ error: "Missed a shared phrase boundary" });
-      return false;
-    }
-    this.nextFrame += 128;
-    // A replacement can land halfway through LOOM's block. Wait one quantum
-    // on that slot only, then join the current gates at their original levels.
-    if (this.resume && position % 256 !== 0) return false;
-    if (this.resume) {
-      for (const n of plan.notes)
-        if (n.start < position && n.end > position)
-          this.note(n.pitch, n.velocity);
-    }
-    const event = plan.events[this.cursor]?.frame === position;
-    this.dispatch(position);
-    this.resume = false;
-    if (position === plan.frames) {
-      if (!run.loop) {
-        this.run = null;
-        if (report) this.port.postMessage({ id, done: true });
-        return true;
-      }
-      // A zero-tail loop releases the old gates before the next attacks.
-      run.start = frame;
-      this.cursor = 0;
-      position = 0;
-      this.dispatch(0);
-    }
-    if (report && (event || position % 2048 === 0))
-      this.port.postMessage({ id, position });
-    return true;
-  }
-
-  dispatch(position) {
-    const events = this.run.plan.events;
-    while (
-      this.cursor < events.length &&
-      events[this.cursor].frame === position
-    ) {
-      const { pitch, velocity } = events[this.cursor++];
-      if (!this.resume || velocity) this.note(pitch, velocity);
-    }
-  }
-
   process(_inputs, [[left, right]]) {
     if (this.stopped) return false;
     if (left.length !== 128 || sampleRate !== 44100)
       throw new Error("Unexpected audio format");
-    if (this.run && !this.advance(currentFrame)) {
-      left.fill(0);
-      right.fill(0);
-      return !this.stopped;
-    }
     if (this.source === "sloop") this.dsp.render(left, right);
     else {
       const start = this.dsp.render() >>> 2;

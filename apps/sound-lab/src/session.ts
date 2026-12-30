@@ -2,7 +2,6 @@ import { createMemo, createSignal, onCleanup, createEffect } from "solid-js";
 import { startAudio, type Pair, type Slot } from "./audio";
 import { sounds, type Sound } from "./catalog";
 import { connectMidi } from "./midi";
-import type { Plan } from "./phrase";
 import {
   change,
   controls,
@@ -91,29 +90,6 @@ export function createSession() {
   let player: Awaited<ReturnType<typeof startAudio>> | undefined;
   let request: AbortController | undefined;
 
-  const [take, setTake] = createSignal<Plan | null>(null);
-  const [position, setPosition] = createSignal(0);
-  const playing = () => take() !== null;
-  let runId = 0;
-  function play(plan: Plan, loop: boolean) {
-    if (!player) return;
-    // A take starts clean, including after a sustained MIDI or touch note.
-    clear();
-    setTake(plan);
-    player.play(++runId, pair(), plan, loop);
-  }
-  function progress(id: number, frame: number | null) {
-    const plan = take();
-    if (id !== runId || !plan) return;
-    if (frame === null) return clear();
-    setPosition(frame);
-    setActive(
-      plan.notes
-        .filter((n) => n.start <= frame && n.end > frame)
-        .map((n) => n.pitch),
-    );
-  }
-
   const saved = loadLibrary();
   const [saveError, setSaveError] = createSignal(saved.error);
   const [library, setLibrary] = createSignal(saved.library);
@@ -148,7 +124,7 @@ export function createSession() {
   const held = new Map<string, number[]>();
   const sounding = new Map<number, number>();
   function attack(id: string, notes: number[], strength: number) {
-    if (!player || playing() || held.has(id)) return;
+    if (!player || held.has(id)) return;
     held.set(id, notes);
     for (const note of notes) {
       if (sounding.has(note)) continue;
@@ -186,7 +162,7 @@ export function createSession() {
     updated[target] = next;
     setPair(updated);
     if (before.sound === next.sound) player?.edit(target, before, next);
-    else player?.replace(target, next, sounding, playing());
+    else player?.replace(target, next, sounding);
   }
   function load(next: Patch, target = slot()) {
     if (starting()) return;
@@ -210,8 +186,6 @@ export function createSession() {
   const reset = () => apply(slot(), { sound: current(), edits: {} });
   const copy = () => load(patch(), slot() === 0 ? 1 : 0);
   function clear() {
-    setTake(null);
-    setPosition(0);
     held.clear();
     sounding.clear();
     setActive([]);
@@ -253,7 +227,7 @@ export function createSession() {
       once: true,
     });
     try {
-      const audio = await startAudio(pair(), failed, signal, progress);
+      const audio = await startAudio(pair(), failed, signal);
       clearTimeout(timeout);
       if (signal.aborted) return audio.close();
       player = audio;
@@ -320,9 +294,6 @@ export function createSession() {
     error,
     toggle,
     panic,
-    play,
-    playing,
-    position,
     volume,
     setVolume,
     velocity,
