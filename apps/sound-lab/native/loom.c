@@ -121,6 +121,9 @@ static const struct { const char *group; int first, last, engine; } pages[] = {
     {"Amplitude envelope", TP_A, TP_R, -1},
     {"Filter envelope", TP_FA, TP_FR, -1},
     {"Filter", TP_CUT, TP_FTYPE, -1}, {"Filter", TP_HPF, TP_HPF, -1},
+    {"Track LFO", TP_LTYPE, TP_LX2, -1},
+    {"Mod envelope 1", TP_ME(0, ME_TGT), TP_ME(0, ME_LOOP), -1},
+    {"Mod envelope 2", TP_ME(1, ME_TGT), TP_ME(1, ME_LOOP), -1},
     {"Mix", TP_VOLUME, TP_VOLUME, -1}, {"Mix", TP_LEVEL, TP_PAN, -1},
     {"Returns", TP_SEND1, TP_SEND2, -1}
 };
@@ -155,12 +158,67 @@ int control_slot_param(int b, int knob)
 int control_bypass(int b) { return NALLTRK * NTP + b; }
 
 static const tp_info_t *info(int id) { return tp_info_par(id % NTP, ppar[id / NTP]); }
-int control_value(int id) { return ppar[id / NTP][id % NTP]; }
+// Mirror the firmware's two independent knobs: start owns the free bit,
+// target owns the module and its knob. Keep holes in the native target list
+// so an unavailable control never renumbers the ones after it.
+static int routed(void)
+{
+    int type = ppar[TRACK][TP_LTYPE];
+    return type == LT_WAVE || type == LT_DRIFT;
+}
+static int env_target(int p) { return p == TP_ME(0, ME_TGT) || p == TP_ME(1, ME_TGT); }
+int control_value(int id)
+{
+    const uint8_t *par = ppar[id / NTP];
+    int p = id % NTP;
+    if (p == TP_LDEST && routed()) return !!(par[p] & LD_FREE);
+    if (p == TP_LX && routed()) {
+        int mod, lx;
+        for (int i = 0; i < NLFO_TARGET; i++)
+            if (lfo_target_at(par, i, &mod, &lx) && mod == (par[TP_LDEST] & (LD_FREE - 1)) && lx == par[p])
+                return i;
+        return -1;
+    }
+    return par[p];
+}
 int control_min(int id) { return info(id)->lo; }
-int control_max(int id) { return info(id)->hi; }
+int control_max(int id)
+{
+    int p = id % NTP;
+    if (p == TP_LTYPE) return LT_DRIFT; // No drum or metro triggers for pump.
+    if (p == TP_LDEST && routed()) return 1;
+    if (p == TP_LX && routed()) return NLFO_TARGET - 1;
+    return info(id)->hi;
+}
 const char *control_name(int id) { return TXT(info(id)->name); }
+// Generator only: use the firmware's labels, signed offsets and time units.
+const char *control_text(int id, int value)
+{
+    static char num[48];
+    char unit[16];
+    tp_text_par(id % NTP, value, ppar[id / NTP], num, unit);
+    if (*unit) {
+        if (*unit != '%') strcat(num, " ");
+        strcat(num, unit);
+    }
+    return num;
+}
 const char *control_choice(int id, int value)
 {
+    int p = id % NTP;
+    if (p == TP_LDEST && routed()) return value ? "free" : "per note";
+    if (p == TP_LX && routed()) {
+        int mod, lx;
+        const char *name = lfo_target_at(ppar[TRACK], value, &mod, &lx);
+        // Tartan also has an engine knob called pan.
+        return mod == LD_AMP && lx == 2 ? "voice pan" : name;
+    }
+    if (env_target(p)) {
+        if (value && !menv_target_ok(ppar[TRACK][TP_ENGINE], value - 1)) return NULL;
+        if (value && menv_target_par(value - 1) == TP_PAN) return "voice pan";
+        return control_text(id, value);
+    }
+    if (p == TP_ME(0, ME_LOOP) || p == TP_ME(1, ME_LOOP)) return control_text(id, value);
     const tp_info_t *i = info(id);
     return i->kind == PK_NAMES ? nm_at(i->names, value - i->lo) : NULL;
 }
@@ -183,6 +241,24 @@ void edit(int id, int value)
     int track = id / NTP, param = id % NTP;
     if (id < 0 || (track != TRACK && track != AUX_FX1 && track != AUX_FX2)) return;
     if (value < control_min(id) || value > control_max(id)) return;
+    if (param == TP_LTYPE) {
+        // A mode reuses five bytes with different meanings. The editor sends
+        // any retained values after the mode, in the same worklet message.
+        if (value == ppar[track][param]) return;
+        set_now(track, param, value);
+        for (int p = TP_LSPEED; p <= TP_LX2; p++)
+            set_now(track, p, tp_info_par(p, ppar[track])->def);
+        return;
+    }
+    if (param == TP_LDEST && routed())
+        value = (ppar[track][param] & (LD_FREE - 1)) | (value ? LD_FREE : 0);
+    if (param == TP_LX && routed()) {
+        int mod, lx;
+        if (!lfo_target_at(ppar[track], value, &mod, &lx)) return;
+        set_now(track, TP_LDEST, mod | (ppar[track][TP_LDEST] & LD_FREE));
+        value = lx;
+    }
+    if (env_target(param) && value && !menv_target_ok(ppar[track][TP_ENGINE], value - 1)) return;
     int b = mix_bypass(track, param);
     if (b >= 0) {
         requested_mix[b] = (uint8_t)value;

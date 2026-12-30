@@ -13,7 +13,8 @@ function Parameter({
 }) {
   const value = () => s.patch().edits[c.id] ?? c.value;
   const label = c.label.replaceAll("_", " ");
-  const display = (v: number) => c.choices?.[v - c.min] ?? String(v);
+  const display = (v: number) =>
+    (c.choices ?? c.display)?.[v - c.min]?.replaceAll("_", " ") ?? String(v);
   return (
     <div class="parameter" data-edited={value() !== c.value} title={c.hint}>
       <div class="row">
@@ -22,7 +23,7 @@ function Parameter({
           class="plain"
           hidden={Boolean(c.choices) && value() === c.value}
           disabled={s.starting() || value() === c.value}
-          title={`Factory: ${display(c.value)}`}
+          title={`Default: ${display(c.value)}`}
           aria-label={`Reset ${c.group} ${label} to ${display(c.value)}`}
           onClick={() => s.edit(c, c.value)}
         >
@@ -40,9 +41,12 @@ function Parameter({
             e.currentTarget.blur();
           }}
         >
-          {c.choices.map((choice, i) => (
-            <option value={String(c.min + i)}>{choice}</option>
-          ))}
+          {c.choices.map(
+            (choice, i) =>
+              choice && (
+                <option value={String(c.min + i)}>{display(c.min + i)}</option>
+              ),
+          )}
         </select>
       ) : (
         <input
@@ -51,6 +55,7 @@ function Parameter({
           min={c.min}
           max={c.max}
           step="1"
+          aria-valuetext={display(value())}
           disabled={s.starting()}
           value={value()}
           onInput={(e) => s.edit(c, e.currentTarget.valueAsNumber)}

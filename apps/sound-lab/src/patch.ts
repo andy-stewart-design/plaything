@@ -5,20 +5,69 @@ export type Patch = { sound: Sound; edits: Record<number, number> };
 export type Control = (typeof data.descriptors)[number] & { value: number };
 
 const patches: Record<string, number[]> = data.patches;
-export function controls(sound: Sound): Control[] {
+// Keep descriptor identities stable during a drag. LOOM's five LFO bytes
+// have different names, defaults and ranges depending on the selected type.
+function layoutFor(sound: Sound) {
   const [layout, ...values] = patches[sound.key]!;
-  return data.layouts[layout!]!.map((i, position) => ({
+  const all = data.layouts[layout!]!.map((i, position) => ({
     ...data.descriptors[i]!,
     value: values[position]!,
   }));
+  const selector = all.find((c) => c.selector);
+  if (!selector) return () => all;
+  const modes = selector.choices!.map((_, mode) =>
+    all.filter((c) => c.mode === undefined || c.mode === mode),
+  );
+  return (edits: Record<number, unknown>) => {
+    const mode = edits[selector.id] ?? selector.value;
+    if (typeof mode !== "number" || !modes[mode])
+      throw new RangeError("Invalid mode");
+    return modes[mode];
+  };
+}
+
+const layouts = new Map<string, ReturnType<typeof layoutFor>>();
+export function controls(
+  sound: Sound,
+  edits: Record<number, unknown> = {},
+): Control[] {
+  let layout = layouts.get(sound.key);
+  if (!layout) {
+    layout = layoutFor(sound);
+    layouts.set(sound.key, layout);
+  }
+  return layout(edits);
+}
+
+function valid(c: Control, value: number) {
+  return (
+    Number.isInteger(value) &&
+    value >= c.min &&
+    value <= c.max &&
+    (!c.choices || Boolean(c.choices[value - c.min]))
+  );
 }
 
 export function change(patch: Patch, control: Control, value: number) {
-  if (!Number.isInteger(value) || value < control.min || value > control.max)
-    throw new RangeError("Invalid control value");
+  if (!valid(control, value)) throw new RangeError("Invalid control value");
   const edits = { ...patch.edits };
   if (value === control.value) delete edits[control.id];
   else edits[control.id] = value;
+  if (control.selector) {
+    // Like LOOM's tp_keep_names, retain matching knobs only. Inactive
+    // overrides must never be replayed as the new mode's unrelated fields.
+    const old = controls(patch.sound, patch.edits).filter(
+      (c) => c.mode !== undefined,
+    );
+    for (const c of old) delete edits[c.id];
+    for (const c of controls(patch.sound, edits)) {
+      if (c.mode === undefined) continue;
+      const previous = old.find((p) => p.id === c.id && p.label === c.label);
+      if (!previous) continue;
+      const retained = patch.edits[c.id] ?? previous.value;
+      if (retained !== c.value && valid(c, retained)) edits[c.id] = retained;
+    }
+  }
   return { sound: patch.sound, edits };
 }
 
@@ -26,9 +75,15 @@ export function change(patch: Patch, control: Control, value: number) {
 // factory values for any overrides that were removed.
 export function changes(next: Patch, before?: Patch) {
   const result: [number, number][] = [];
-  for (const c of controls(next.sound)) {
+  let switched = false;
+  for (const c of controls(next.sound, next.edits)) {
     const value = next.edits[c.id] ?? c.value;
-    if (value !== (before?.edits[c.id] ?? c.value)) result.push([c.id, value]);
+    const changed = value !== (before?.edits[c.id] ?? c.value);
+    // Send type first, then the complete new page, even for a return to
+    // factory values: the host resets these bytes on a mode change.
+    if (c.selector) switched = changed;
+    if (changed || (switched && c.mode !== undefined))
+      result.push([c.id, value]);
   }
   return result;
 }
@@ -66,17 +121,11 @@ export function readVariations(storage: Storage) {
         Array.isArray(saved.edits)
       )
         throw new Error("Incompatible variation");
-      const parameters = controls(sound);
+      const parameters = controls(sound, { ...saved.edits });
       const edits: Patch["edits"] = {};
       for (const [id, value] of Object.entries(saved.edits)) {
         const c = parameters.find((c) => String(c.id) === id);
-        if (
-          !c ||
-          !Number.isInteger(value) ||
-          value < c.min ||
-          value > c.max ||
-          value === c.value
-        )
+        if (!c || !valid(c, value) || value === c.value)
           throw new Error("Invalid override");
         edits[c.id] = value;
       }

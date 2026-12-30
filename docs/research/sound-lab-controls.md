@@ -1,0 +1,41 @@
+# Sound Lab: which controls are missing?
+
+**Source inspection** at Plaything `d47df93` (same tree as `b080444`). Compared the pinned native recipes and control paths with the lab's [generated controls](../../apps/sound-lab/scripts/controls.mjs). Checked the visible fields for the three examples below using Node 24. This isn't a listening test or an exhaustive per-preset inventory. Values below are native settings, not Hz or seconds.
+
+**Since the audit:** the [lab guide](../../apps/sound-lab/README.md) describes the added LOOM track LFO and modulation envelopes. The gaps below refer to the baseline above.
+
+## Three sounds to try
+
+- **LOOM-8 `vowel pad` (`loom:63`).** Scan reads 40, but a free-running sine LFO moves it (speed 22, amount 90). The [recipe](../../vendor/fm1-loom/tools/presets/jacquard.py#L14-L17) assigns it to the second engine knob. [Track modulation](../../vendor/fm1-loom/app/dsp/synth.c#L4750-L4824) advances during rendering without sequencer playback. The editor exposes Scan, not the source or assignment.
+- **PEAK `HIGH CHOIR` (`peak:2`).** The [recipe](../../vendor/peak-fm1/app/dsp/presets.c#L52-L53) uses two CHOIR tables with shapes 30 and 90. Triangle LFO 1 (rate 58) moves the shapes in opposite directions (84 and 44, centred on 64). LFO 2 also modulates pitch. Editing the visible filter LFO amount won't remove the shape modulation.
+- **SLOOP 3 ANALOG `WOBBLE` (`sloop:7`).** The [recipe](../../vendor/sloop3-fm1/app/preset_data.c#L16) sets LFO rate 74 and filter depth 40. The [loader](../../vendor/sloop3-fm1/app/presets.c#L39-L60) applies extra parameter pairs beyond the visible engine controls. The editor shows cutoff and resonance but neither modulation setting.
+
+## What each adapter can reach
+
+### LOOM-8 · `052be23`
+
+The [lab host](../../apps/sound-lab/native/loom.c#L111-L156) exposes engine pages, amp and filter envelopes, filter, mix, sends and selected knobs on populated slots. Missing:
+
+- Track LFO (wave, wobble, drift, pump) and two note-triggered modulation envelopes. These are different from the fixed filter ADSR. Track destination choices depend on mode, engine and effects. The envelopes have [eligible voice targets](../../vendor/fm1-loom/app/dsp/synth.c#L7012-L7062), not arbitrary bus destinations.
+- Voice mode, glide, bend range, some engine-specific controls such as Knit oscillator 2 shape, effect type and extras, divisions and ratios, return filters and return-to-return send.
+
+The [parameter definitions](../../vendor/fm1-loom/app/dsp/synth.h#L158-L240) and [native pages](../../vendor/fm1-loom/app/pages.c#L1367-L1410) distinguish sound settings from project returns. Start by exposing the existing assignment. Before allowing type or destination changes, check the native transitions and refresh dependent labels and ranges.
+
+### PEAK · `044211b`
+
+The [lab host](../../apps/sound-lab/native/peak.c#L52-L85) exposes the main oscillator, mixer, filter and three envelope stages, selected filter modulation amounts and some effects controls. Missing:
+
+- Four LFOs, envelope velocity and repeat, dedicated pitch and shape routes, and separate 16-slot voice and four-slot effects matrices. A matrix slot combines two sources and a signed depth. Dedicated paths coexist with the matrices.
+- Oscillator tuning and table selection, drift, noise filters, voice mode, unison count, glide, arp settings, effect order and detailed effects parameters.
+
+Use the [native parameters](../../vendor/peak-fm1/app/dsp/peak.h#L28-L116) and expanded patch, not sparse recipe defaults. Keep existing edit and bypass IDs stable: the current host numbers bypasses immediately after the editable parameter array. Appending parameters naively would reinterpret saved variations.
+
+### SLOOP 3 · `74f5a83`
+
+The [lab adapter](../../apps/sound-lab/assets/sloop-edit.mjs) sends exposed engine parameters and three sends. Native [modulation paths](../../vendor/sloop3-fm1/engine/sound.c#L505-L529) include fixed pitch, filter, shape and amplitude destinations. The [browser control whitelist](../../vendor/sloop3-fm1/browser/controls.h#L9-L16) excludes the WOBBLE LFO IDs. Adding sliders alone won't work. The packaged renderer also has a separate voice command not used by this editor.
+
+Check the [firmware workflow](../../README.md#firmware) before expanding the browser bridge and factory metadata. Production Jacquard's per-target modulation isn't a general solution for these engines; the lab intentionally uses LOOM's Jacquard originals.
+
+## First manual check
+
+Load `vowel pad` in A and copy to B. Hold a chord, reduce B's LFO amount to zero without touching Scan, switch A/B, then restore the amount and change speed. Listen for the change in vowel movement, not complete silence or a static waveform. The amount is displayed as +26 (native 90 minus 64); the rate reads 0.20 Hz.

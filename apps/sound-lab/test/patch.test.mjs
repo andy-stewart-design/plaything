@@ -117,6 +117,93 @@ test("generated controls match loaded patches; editing and resetting before the 
   }
 });
 
+test("LOOM vowel pad: a held note responds to LFO depth and each mod envelope", () => {
+  const sound = sounds.find((s) => s.key === "loom:63");
+  const fields = (group) => controls(sound).filter((c) => c.group === group);
+  const lfo = fields("Track LFO");
+  const target = lfo.find((c) => c.label === "target");
+  const amount = lfo.find((c) => c.label === "amount");
+  assert.equal(target.choices[target.value], "scan");
+  assert.equal(amount.display[amount.value], "+26");
+  const a = offline("loom", sound.id),
+    b = offline("loom", sound.id);
+  for (const node of [a, b]) {
+    node.note(60, 100);
+    render(node);
+  }
+  b.dsp.edit(amount.id, 64);
+  assert.notDeepEqual(render(b), render(a));
+  for (const i of [1, 2]) {
+    const env = fields(`Mod envelope ${i}`);
+    const dest = env.find((c) => c.label === "target");
+    const depth = env.find((c) => c.label === "amount");
+    const loop = env.find((c) => c.label === "loop");
+    const mod = offline("loom", sound.id),
+      plain = offline("loom", sound.id);
+    mod.dsp.edit(dest.id, dest.choices.indexOf("pitch"));
+    mod.dsp.edit(loop.id, 1);
+    mod.note(60, 100);
+    plain.note(60, 100);
+    assert.deepEqual(render(mod), render(plain));
+    mod.dsp.edit(depth.id, 80);
+    assert.notDeepEqual(render(mod), render(plain));
+  }
+});
+
+test("LOOM changes LFO modes and routes, saves and restores the whole page", () => {
+  const sound = sounds.find((s) => s.key === "loom:63");
+  const original = { sound, edits: {} };
+  const node = offline("loom", sound.id);
+  let patch = original;
+  const knob = (label) =>
+    controls(sound, patch.edits).find(
+      (c) => c.group === "Track LFO" && c.label === label,
+    );
+  function set(label, choice) {
+    const c = knob(label);
+    const next = change(
+      patch,
+      c,
+      typeof choice === "string" ? c.choices.indexOf(choice) : choice,
+    );
+    send(node, { type: "edit", changes: changes(next, patch) });
+    patch = next;
+  }
+  set("target", "cutoff");
+  assert.equal(node.dsp.control_value(knob("start").id), 1);
+  set("start", "per note");
+  set("type", "drift");
+  assert.equal(
+    node.dsp.control_value(knob("target").id),
+    knob("target").choices.indexOf("cutoff"),
+  );
+  assert.equal(node.dsp.control_value(knob("start").id), 0);
+  assert.throws(
+    () => change(patch, knob("target"), knob("target").choices.indexOf("")),
+    RangeError,
+  );
+  set("type", "wobble");
+  assert.equal(knob("target"), undefined);
+  set("volume", 115);
+  set("envelope", 75);
+  const store = storage();
+  saveVariation(store, patch, "wobble");
+  const saved = readVariations(store).items[0];
+  const fresh = offline("loom", sound.id);
+  send(fresh, { type: "edit", changes: changes(saved) });
+  for (const source of [node, fresh]) {
+    for (const c of controls(sound, saved.edits).filter(
+      (c) => c.group === "Track LFO",
+    ))
+      assert.equal(
+        source.dsp.control_value(c.id),
+        saved.edits[c.id] ?? c.value,
+      );
+  }
+  send(node, { type: "edit", changes: changes(original, patch) });
+  assert.deepEqual(loom(node.dsp), controls(sound));
+});
+
 test("width alone changes held audio in B; live reset preserves the release and leaves A untouched", () => {
   const [a, b, reference] = [0, 1, 2].map(() =>
     offline("loom", factory.sound.id),

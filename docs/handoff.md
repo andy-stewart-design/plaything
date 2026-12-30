@@ -1,10 +1,10 @@
 # Plaything handoff
 
-**Sound Lab Phase 3 is implemented and ready for listening.** Andy has played Phases 1 and 2. Try the new [editing workflow](../apps/sound-lab/README.md#edit-and-compare) before moving on to Phase 4. The immediate goal is to learn which sounds, controls and effects are worth bringing into Plaything, **not** to port another synth or settle the production architecture.
+**Sound Lab is a live test bench for Andy.** The aim is to play sounds, understand and edit what makes them move, and try reusable effects. The [native control audit](research/sound-lab-controls.md) describes the Phase 3 baseline. LOOM track LFO and both modulation envelopes are now editable; the rack hasn't been started.
 
 ## Before touching the checkout
 
-The branch is `sound-lab`. `8c323d8` includes Phase 2. Phase 3 was in the working tree at handoff, including new control generators, checked-in assets, tests and docs. Recheck rather than assuming this snapshot is current.
+The branch at handoff was `sound-lab-2`. `d47df93` reverted programmed auditions and matches the Phase 3 tree at `b080444`. Capture is also gone. Fixed matching, manual trim and variation editing remain. Recheck before changing anything.
 
 ```sh
 cd /Users/andy/Documents/Development/plaything
@@ -19,15 +19,12 @@ for d in vendor/*; do git -C "$d" status -sb -uall; done
 - Use Node 24 via `fnm exec --using=24` and the repo's pinned pnpm. **Ask before starting a dev or preview server.** Andy prefers to listen and test manually. Muted, serverless browser checks are fine.
 - Read [AGENTS.md](../AGENTS.md), the [research index](research/README.md), [instrument vision](instrument-vision.md) and [architecture and ADR index](architecture.md). Research is evidence; the vision is direction; accepted ADRs are decisions. Ask about material tradeoffs one at a time.
 
-## The five-stage plan
+## Current direction
 
-| Phase                             | Status      | Scope                                                                                                                    |
-| --------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------ |
-| 1 · Real-time feasibility         | Done        | Play SLOOP 3, LOOM-8 and PEAK interactively using their own DSP. [Measurements and limits](research/sound-lab.md).       |
-| 2 · Browse and curate             | Done        | Unified search and filters, two live A/B slots, computer keyboard, touch, MIDI input, favourites, collections and notes. |
-| 3 · Take a sound apart            | Implemented | Inspect and edit native parameters, selectively bypass effects, reset edits and save/reload variations.                  |
-| 4 · Repeatable auditions          | Partial     | Fixed preset loudness matching shipped early. Still need repeatable, programmable musical inputs for fair comparisons.   |
-| 5 · Compare effects independently | Not started | Feed the same captured input through different algorithms. Then hold the algorithms fixed and vary routing.              |
+- Keep browsing, A/B, live keyboard, touch and MIDI, fixed matching, annotations, native editing and variations. **Don't bring back sequencing, capture or a separate effects comparison workflow.** Andy plays the sounds himself.
+- Next: have Andy listen to LOOM's modulation controls, then expand PEAK and SLOOP modulation sources, assignments and amounts. Aim for broad coverage in plain generated controls or tables, not a polished synth UI. Don't impose a universal modulation matrix where the native routing is fixed.
+- Then: one persistent live effects rack for the monitored instrument. Preserve existing sound processing and bypasses. Sharing code doesn't require sharing state or moving an effect to a different point in the signal path. In Plaything, distinguish sound-owned processing, user-added track inserts and shared returns with individual sends. No production routing API is settled.
+- Treat the lab UI and audition wiring as disposable. Keep DSP, parameter metadata and native control paths usable independently of that UI. Follow the [production boundary](#production-boundary) below.
 
 ## Reorient by playing it
 
@@ -39,12 +36,14 @@ See the [Sound Lab guide](../apps/sound-lab/README.md). On Andy's machine, `pnpm
 
 **Pitch finding:** LOOM's [recipe helper](../vendor/fm1-loom/tools/presets/lib.py#L106-L120) defaults bass patches to −2 octaves for the hardware keyboard. `growl` and `wobble` inherit it; the SLOOP port didn't. With MIDI 60 the Growl renders measured about 65.5 Hz vs 261.6 Hz. This wasn't random tuning or a lab input bug. Keep reference transposition visible in comparisons. Andy doesn't want a production preset silently transposing authored pitches; a suggested audition register is a separate idea.
 
-## Phase 3 listening checks
+## Listening checks
+
+- LOOM Jacquard `vowel pad`: copy to B, hold a chord and change **Track LFO → amount** from +26 to 0 in B. Compare with **1** / **2**, restore the amount, then turn up rate. The LFO moves Scan. Try targeting a mod envelope at pitch with a small amount and loop on. See the [lab guide](../apps/sound-lab/README.md) for mode behavior and limits.
 
 - Start low. Load LOOM Knit `dusty pad` into A, choose **Edit A** → **Copy to B**, hold a chord and reduce Width in B. Compare **1** / **2**, then change Voices (copies per note). Try bypassing Juno on `juno pad`. The [sound inventory](research/sound-inventory.md#first-sound-lab-session) has more listening cases.
 - PEAK: bypass chorus, delay and reverb while retaining bus distortion. Then try bypassing bus distortion and voice drive separately. Bypassed spatial processors pause; tails may resume. LOOM insert and return bypasses use zero mix; Tape also affects pitch. SLOOP bypasses zero individual sends, preserving the return tails.
 - Save a named variation, reset individual controls and all edits, then reload it after a refresh. Variations use separate browser storage; edits don't change annotations or the other slot. Matching still uses factory trims. Revisit variation calibration after listening.
-- The editor covers selected native controls, not every parameter or modulation. Check whether enough of each sound is exposed. Do not replace the DSP for knob edits: send deltas, including factory values for removed overrides. A live reset doesn't rewind a voice or erase tails.
+- The editor covers selected native controls, not every parameter or modulation. LOOM's LFO type selects a page of five dependent fields. Send the type before the whole new page; don't replay dependent overrides against a different type. Check whether enough of each sound is exposed. Do not replace the DSP for knob edits: send deltas, including factory values for removed overrides. A live reset doesn't rewind a voice or erase tails.
 
 ## Code map
 
@@ -80,6 +79,6 @@ fnm exec --using=24 pnpm build
 git diff --check
 ```
 
-For instrument or sequencer changes also run the [workspace test commands](../README.md#verification). For DSP changes compare native and WASM output. At handoff 48 lab tests passed. The [patch tests](../apps/sound-lab/test/patch.test.mjs) compare factory metadata and pre-note edit/reset against a fresh render across all 551 entries (48 quanta, MIDI 60 velocity 100). Held edits are sampled separately, not exhaustively. The 24 native reference comparisons cover six selected sounds per reference, single notes and chords, **not the whole bank**. The calibration sweep covers the bank but isn't a fidelity or listening test.
+Keep verification proportional. Run the relevant existing checks; avoid building extensive automated audition or browser test infrastructure. For a control change, give Andy a short manual comparison: name a preset, change one setting in B while holding a key, switch with **1** / **2**, and reset. For DSP changes, check native and WASM agreement where relevant. For instrument or sequencer changes see the [workspace verification commands](../README.md#verification).
 
-Check **development as well as production**. Solid 2 caught a startup write that the production bundle allowed: initialize signals from storage rather than calling setters during component creation. Test empty, saved and malformed libraries. Hold a chord across A/B switches, replace just one slot, release it, panic, stop and retry a failed load. Existing browser checks were muted; MIDI was simulated. A coarse dual-slot run saw one 5 ms interval against a 2.9 ms quantum. Don't claim glitch-free performance or physical MIDI validation without further tests.
+Watch for Solid 2 startup writes: initialize signals from storage instead of calling setters during component creation. Past browser checks were muted and MIDI was simulated; don't infer listening quality or physical MIDI validation from them.

@@ -1,5 +1,6 @@
 // Ask the initialized track for its native pages, effect slots and ranges.
-export function controls(dsp) {
+// Only the metadata build visits other LFO modes, on a disposable instance.
+export function controls(dsp, _sound, allModes = false) {
   const bytes = new Uint8Array(dsp.memory.buffer);
   const decoder = new TextDecoder();
   function text(ptr) {
@@ -14,9 +15,17 @@ export function controls(dsp) {
     const value = dsp.control_value(id);
     if (min >= max || value < min || value > max) return;
     const control = { id, group, label, min, max, value };
+    const modulation =
+      group === "Track LFO" || group.startsWith("Mod envelope");
     if (dsp.control_choice(id, min)) {
       control.choices = Array.from({ length: max - min + 1 }, (_, i) =>
         text(dsp.control_choice(id, min + i)),
+      );
+      if (modulation && !control.choices[value - min])
+        throw new Error(`Missing ${group} ${label} choice ${value}`);
+    } else if (modulation) {
+      control.display = Array.from({ length: max - min + 1 }, (_, i) =>
+        text(dsp.control_text(id, min + i)),
       );
     }
     if (label === "voices")
@@ -26,9 +35,28 @@ export function controls(dsp) {
       control.hint = "Transposes incoming notes.";
     }
     result.push(control);
+    return control;
   }
   for (let page = 0; dsp.control_group(page); page++) {
     const group = text(dsp.control_group(page));
+    if (group === "Track LFO") {
+      const type = add(dsp.control_id(page, 0), group);
+      type.selector = true;
+      // Read the actual recipe first. Other modes start at native defaults.
+      const modes = [type.value];
+      if (allModes)
+        for (let i = type.min; i <= type.max; i++)
+          if (i !== type.value) modes.push(i);
+      for (const mode of modes) {
+        if (mode !== type.value) dsp.edit(type.id, mode);
+        if (!mode) continue;
+        for (let i = 1; dsp.control_id(page, i) >= 0; i++) {
+          const field = add(dsp.control_id(page, i), group);
+          field.mode = mode;
+        }
+      }
+      continue;
+    }
     for (let i = 0; ; i++) {
       const id = dsp.control_id(page, i);
       if (id < 0) break;

@@ -50,7 +50,7 @@ export function createSession() {
   const [slot, setSlot] = createSignal<Slot>(0);
   const patch = () => pair()[slot()];
   const current = createMemo(() => patch().sound);
-  const parameters = createMemo(() => controls(current()));
+  const parameters = createMemo(() => controls(current(), patch().edits));
   const [variations, setVariations] = createSignal(loadVariations());
   // Override keys are integer control IDs, so JSON always orders them numerically.
   const signature = (p: Patch) => p.sound.key + ":" + JSON.stringify(p.edits);

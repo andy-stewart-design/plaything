@@ -24,7 +24,7 @@ const descriptors = table(),
 const patches = {};
 for (const sound of sounds) {
   const { dsp } = offline(sound.source, sound.id);
-  const controls = { loom, peak, sloop }[sound.source](dsp, sound);
+  const controls = { loom, peak, sloop }[sound.source](dsp, sound, true);
   const values = [];
   const layout = controls.map(({ value, ...descriptor }) => {
     values.push(value);

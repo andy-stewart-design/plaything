@@ -29,7 +29,10 @@ Variations are local to this origin, stored separately by name under `sound-lab:
 
 The editor exposes a selection of native parameters, not every modulation, routing or voice setting:
 
-- **LOOM:** active engine pages, envelopes, filter, mix, sends and populated effects. Bypass sets an insert or return mix to zero, including Tape's pitch wobble. A muted return can still process audio. The two returns belong to the slot's project.
+- **LOOM:** active engine pages, envelopes, track LFO, filter, mix, sends and populated effects. Bypass sets an insert or return mix to zero, including Tape's pitch wobble. A muted return can still process audio. The two returns belong to the slot's project.
+  - Try **vowel pad** in A. Copy to B and hold a chord. Under **Track LFO**, bring **amount** from +26 to 0. Leave the engine's **Scan** alone. Compare with **1** / **2**, then restore the amount and raise **rate** from 0.20 Hz. The low end of the rate slider uses synced divisions.
+  - **Wave** and **Drift** can target engine, filter, voice, amp envelope and populated insert controls. **Wobble** has dedicated vibrato and volume depths. Switching type keeps matching knobs and discards unrelated edits. New fields start at the preset's values for its original type or LOOM defaults otherwise. Pump needs drum or metronome triggers, which this lab doesn't provide.
+  - **Mod envelope 1** and **2** run per voice. Choose a target, set a nonzero signed amount and play a fresh note. Try **pitch** with a small amount, low sustain and **loop** on to repeat attack and decay while held. The available targets depend on the engine.
 - **PEAK:** oscillators, mixer, filter, envelopes, spread and effect controls. Bypass chorus, delay and reverb to hear the patch **with** bus distortion. Voice drive and bus distortion have separate switches. Spatial processors pause while bypassed; tails may resume.
 - **SLOOP:** engine controls and three send amounts. Bypassing a send stops new input without clearing its tail. These are not algorithm settings.
 
