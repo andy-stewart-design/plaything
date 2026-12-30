@@ -19,6 +19,24 @@ Use localhost or HTTPS with AudioWorklet and WebAssembly. Normal use and builds 
 5. Optional **Connect MIDI** requests input access. Connected devices use their own pitches and velocities. Note-off, sustain, all notes off and hotplug are supported. No MIDI output, clock, recording or SysEx. **Esc** cuts both slots; **Stop audio** closes the session and disconnects MIDI.
 6. Star a sound, write notes, or type a new or existing collection name and press **Add**. Use the library filter to revisit those sounds. Removing the last member removes the collection. The library and manual trims are local to this browser and origin (`sound-lab:library:v1`), not synced. Clearing site data removes them. Slot choices and listening level reset on reload.
 
+## Repeat a phrase
+
+Start audio at low Level. Pick **Held note**, **C major**, **Staggered chord**, **Velocity steps** or **Bass · short, held, legato**. Choose **Loop** before pressing **Play** to repeat the input. Switch with **1** / **2** or edit the monitored slot while listening. Try Velocity steps with two electric pianos: the matched gain stays fixed across all three strikes.
+
+- **Play / Replay** starts both patches fresh with their current settings, cutting earlier notes and tails. Manual keyboard, touch and MIDI notes pause during the take. **Stop** or **Esc** cuts both slots immediately. At normal completion live input resumes and any remaining tails ring out.
+- Loops repeat the same gates including the tail interval, without resetting voices, modulation or effects. For a fresh comparison use Replay. Loading another sound mid-phrase replaces only that slot and rejoins any held notes at their original velocities. Replay to hear its attacks from the beginning.
+- **Program** shows the input as plain text. Each line is a start beat (from zero), length in beats, velocity, then one or more MIDI pitches. Fractional beats are allowed. For example, try these three lines at 120 BPM:
+
+```text
+0    4    100  60
+0.5  3.5  100  64
+1    3    100  67
+```
+
+The notes enter a quarter-second apart and release together at beat 4. **Tail** adds listening time after the last release (default 4 seconds; use 0 for a tight loop). **Save phrase** keeps a named copy of the score, tempo and tail on this origin, separately from variations and notes (`sound-lab:phrase:v1:`). Choose it in the phrase menu to play it with any pair. Edits are temporary until saved under a new name.
+
+Use 30–300 whole BPM, tail 0–30 seconds, MIDI pitches 0–127 and velocities 1–127. Keep gates at least 1/16 beat long, ending by beat 256, with at most 128 notes total and eight held at once. Same-pitch gates may touch but not overlap. Individual engines may steal voices earlier. Phrase BPM controls input timing, not firmware clocks. Live octave and velocity don't change the score; patch transposition, arps and processing still apply.
+
 ## Edit and compare
 
 1. Search for LOOM **dusty pad** in A. Open **Edit A**, then **Copy to B**. This copies the current patch and switches monitoring to B. Lower **Level**, hold a note and move **Width** to zero. Compare with **1** / **2**, then try **Voices** (copies _within_ each note). On **juno pad**, try bypassing the Juno insert instead. A nonzero LOOM octave appears on the slot card.
@@ -36,6 +54,7 @@ The editor exposes a selection of native parameters, not every modulation, routi
 ## How it runs
 
 - The lab creates one 44.1 kHz context, compiles three modules and starts two independent [processors](assets/reference.mjs). They receive the same note events; the [monitor](src/audio.ts) fades between their stereo outputs. Messages are not guaranteed to land on the same sample. Loading a different preset replaces only its instance, not the other slot's clock or DSP.
+- Live input uses ordinary messages; attacks aren't guaranteed to land on the same sample. For a phrase, the [compiler](src/phrase.ts) rounds absolute note boundaries to a common 256-frame grid (~5.8 ms) and rounds tail time up. Both worklets get the full event list and the same future audio frame. They wait without advancing the fresh DSP and issue releases before attacks. The playhead only reports progress. This aligns the **inputs**, not the instruments’ internal latencies or envelope responses.
 - SLOOP uses the [packaged renderer](../../packages/instrument/assets/worklet.mjs) directly, with track 1 and master 1, so the comparison gain is **after** its limiter. This is a deliberate internal dependency of this lab, not a public API. [Phase 1](../../docs/research/sound-lab.md) used `Plaything.create()`, which owns its context and destination.
 - LOOM and PEAK use [independent C hosts](native/). LOOM renders its native 256 frames across two 128-frame browser quanta. PEAK runs its eight-voice configuration serially and disables arp latch so key-up releases the sound. The [sound inventory](../../docs/research/sound-inventory.md) describes the differences to listen for.
 

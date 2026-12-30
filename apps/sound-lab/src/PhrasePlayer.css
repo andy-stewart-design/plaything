@@ -1,0 +1,118 @@
+.phrase {
+  padding-block: 14px;
+}
+.transport,
+.timing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.transport h2 {
+  margin-right: 4px;
+}
+.transport select {
+  flex: 1;
+  text-overflow: ellipsis;
+}
+.phrase button {
+  font-size: 13px;
+  white-space: nowrap;
+  padding: 8px 11px;
+}
+.phrase button.plain {
+  padding: 4px;
+}
+.transport button[aria-pressed="true"] {
+  color: var(--slot);
+  border-color: var(--slot);
+}
+.transport button.play {
+  min-width: 65px;
+  color: #161719;
+  background: var(--slot);
+}
+.preview {
+  margin: 10px 0 0;
+}
+.roll {
+  position: relative;
+  flex: 1;
+  height: 26px;
+  background: #141516;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.roll span,
+.roll i {
+  position: absolute;
+  background: var(--slot);
+}
+.roll span {
+  transform: translateY(-50%);
+  min-width: 2px;
+  height: 5px;
+  border-radius: 2px;
+}
+.roll i {
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: white;
+}
+.phrase > small {
+  margin-top: 7px;
+}
+.phrase-editor {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.phrase-editor textarea {
+  display: block;
+  color: white;
+  margin: 6px 0 10px;
+  font:
+    14px/1.5 ui-monospace,
+    monospace;
+  resize: vertical;
+}
+.phrase-editor p {
+  margin: 10px 0;
+  font-size: 13px;
+}
+.phrase-editor p:not([role]) {
+  color: var(--muted);
+}
+.timing label {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  white-space: nowrap;
+}
+.timing input {
+  width: 72px;
+  color: white;
+}
+.timing {
+  flex-wrap: wrap;
+}
+@media (max-width: 920px) {
+  .transport {
+    gap: 5px;
+  }
+  .phrase button {
+    padding: 7px 8px;
+  }
+  .transport h2 {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .transport {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .transport select {
+    grid-column: 1/-1;
+  }
+}

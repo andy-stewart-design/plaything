@@ -1,5 +1,6 @@
 import { createMemo, createSignal, For, onSettled } from "solid-js";
 import { Browser } from "./Browser";
+import { PhrasePlayer } from "./PhrasePlayer";
 import { sources } from "./catalog";
 import { controls } from "./patch";
 import { createSession, type Session } from "./session";
@@ -138,17 +139,19 @@ function Keyboard({ session: s }: { session: Session }) {
             style={{ left: `${positions[i]! * 12.5}%` }}
             aria-label={`${name}${s.octave() + (i === 12 ? 1 : 0)}`}
             aria-pressed={s.active().includes(s.base() + i) ? "true" : "false"}
-            disabled={!s.live()}
+            disabled={!s.live() || s.playing()}
           >
             {letters[i]}
           </button>
         ))}
       </div>
       <div class="row footer">
-        <button {...playable([0, 4, 7])} disabled={!s.live()}>
+        <button {...playable([0, 4, 7])} disabled={!s.live() || s.playing()}>
           Hold C major
         </button>
-        <span>Play A–K · Switch 1 / 2</span>
+        <span>
+          {s.playing() ? "Live input paused" : "Play A–K"} · Switch 1 / 2
+        </span>
         <button disabled={!s.live()} onClick={s.panic}>
           Panic <kbd>Esc</kbd>
         </button>
@@ -345,12 +348,15 @@ export default function App() {
               </button>
             </div>
           </section>
+          <PhrasePlayer session={s} />
           <Keyboard session={s} />
           <Notebook session={s} />
         </div>
       </div>
       <footer class="row">
-        <span>Notes, favourites and variations stay in this browser.</span>
+        <span>
+          Notes, favourites, variations and phrases stay in this browser.
+        </span>
         <a href="./NOTICES.txt" target="_blank" rel="noreferrer">
           Firmware credits
         </a>
