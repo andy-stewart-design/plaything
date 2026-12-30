@@ -93,3 +93,51 @@ test("LOOM octave changes pitch and effect controls identify their native effect
   note(b);
   assert.notDeepEqual(render(a), render(b));
 });
+
+test("LOOM voice controls expose native modes and exclude Acid", () => {
+  const node = offline("loom", 10);
+  const cs = controls(node.dsp, {});
+  const voice = cs.filter((c) => c.group === "Voice");
+  assert.deepEqual(
+    voice.map((c) => c.label),
+    ["mode", "glide"],
+  );
+  assert.deepEqual(voice[0].choices, ["poly", "mono", "legato", "retrig"]);
+  assert.equal(voice[0].value, 0);
+  assert.equal(voice[1].value, 0);
+  assert.ok(
+    !controls(offline("loom", 129).dsp, {}).some((c) => c.group === "Voice"),
+  );
+  for (const c of voice) assert.equal(node.dsp.control_value(c.id), c.value);
+  for (let i = 0; i < 4; i++) {
+    node.dsp.edit(voice[0].id, i);
+    assert.equal(node.dsp.control_value(voice[0].id), i);
+  }
+});
+
+test("LOOM mode changes release held notes under the old mode", () => {
+  for (const [from, to] of [
+    [0, 1],
+    [1, 0],
+    [2, 3],
+    [3, 0],
+  ]) {
+    const node = offline("loom", 10);
+    const cs = controls(node.dsp, {});
+    const mode = cs.find((c) => c.group === "Voice" && c.label === "mode");
+    node.dsp.edit(mode.id, from);
+    node.dsp.note_on(60, 100);
+    node.dsp.note_on(64, 100);
+    render(node, 20);
+    node.dsp.edit(mode.id, to);
+    node.dsp.note_off(60);
+    node.dsp.note_off(64);
+    render(node, 1000);
+    assert.ok(
+      render(node, 50).every((x) => Math.abs(x) < 0.00001),
+      `${from} -> ${to}`,
+    );
+    node.dsp.note_on(67, 100);
+    assert.ok(render(node, 40).some((x) => Math.abs(x) > 0.00001));
+  }
+});

@@ -2,7 +2,7 @@
 
 **Source inspection** at Plaything `d47df93` (same tree as `b080444`). Compared the pinned native recipes and control paths with the lab's [generated controls](../../apps/sound-lab/scripts/controls.mjs). Checked the visible fields for the three examples below using Node 24. This isn't a listening test or an exhaustive per-preset inventory. Values below are native settings, not Hz or seconds.
 
-**Since the audit:** the [lab guide](../../apps/sound-lab/README.md) describes the added LOOM track LFO and modulation envelopes. The gaps below refer to the baseline above.
+**Since the audit:** the [lab guide](../../apps/sound-lab/README.md) describes the added LOOM and SLOOP controls. The gaps below refer to the baseline above.
 
 ## Three sounds to try
 
@@ -36,6 +36,24 @@ The [lab adapter](../../apps/sound-lab/assets/sloop-edit.mjs) sends exposed engi
 
 Check the [firmware workflow](../../README.md#firmware) before expanding the browser bridge and factory metadata. Production Jacquard's per-target modulation isn't a general solution for these engines; the lab intentionally uses LOOM's Jacquard originals.
 
-## First manual check
+## SLOOP listening guide
+
+**Loaded patch inspection** with Node 24, SLOOP `74f5a83`, the [lab adapter](../../apps/sound-lab/native/sloop.c) and all 158 SLOOP sounds in the lab. Nonzero depths, not listening results: 17 presets use the LFO and 23 have envelope modulation. Try reducing one depth to zero in B.
+
+| Route             | Count | Factory examples (depth)                      |
+| ----------------- | ----: | --------------------------------------------- |
+| LFO → filter      |     2 | WOBBLE (40), REESE (10)                       |
+| LFO → shape       |     2 | WARM PAD (20), PULSE PAD (25) — pulse width   |
+| LFO → pitch       |     8 | G-FUNK LD (2), TALKBOX (2), PAN FLUTE (1)     |
+| LFO → amplitude   |     5 | RHODES (26), WURLI (16), HARMONICA (18)       |
+| Envelope → filter |    20 | ACID 303 (52), TRAP PLUCK (48), NZ METAL (10) |
+| Envelope → pitch  |     3 | 808 BOOM (18), 808 DIRTY (24), 808 SLIDE (12) |
+| Envelope → shape  |     0 | Try adding some to WARM PAD.                  |
+
+The [native renderer](../../vendor/sloop3-fm1/engine/sound.c#L505-L529) uses the track ADSR for filter and shape, but pitch gets a separate short decay. FM6 uses its own envelopes and skips the common amplitude LFO. Other engines interpret the same routes differently: e.g. DIGITAL sums filter and shape into FM index. [Control generation](../../apps/sound-lab/scripts/sloop-controls.mjs) labels the destinations and omits unused routes. None of these presets enables the track insert; 22 have nonzero track distortion.
+
+**Render check:** compared the lab and packaged WASM using the packaged Renderer at 44.1 kHz, one fresh instance per preset, MIDI 60 velocity 100 at block 0, release at block 33. All 158 unedited presets matched over 48 stereo blocks of 128 frames each. This doesn't test longer tails or perceived quality.
+
+## First LOOM manual check
 
 Load `vowel pad` in A and copy to B. Hold a chord, reduce B's LFO amount to zero without touching Scan, switch A/B, then restore the amount and change speed. Listen for the change in vowel movement, not complete silence or a static waveform. The amount is displayed as +26 (native 90 minus 64); the rate reads 0.20 Hz.

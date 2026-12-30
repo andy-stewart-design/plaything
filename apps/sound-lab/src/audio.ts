@@ -1,5 +1,5 @@
 import worklet from "../assets/reference.mjs?worker&url";
-import sloop from "../../../packages/instrument/assets/sloop3.wasm?url";
+import sloop from "../assets/sloop.wasm?url";
 import loom from "../assets/loom.wasm?url";
 import peak from "../assets/peak.wasm?url";
 import type { Source } from "./catalog";

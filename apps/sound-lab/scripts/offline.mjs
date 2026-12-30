@@ -15,7 +15,7 @@ await import("../assets/reference.mjs");
 const compile = (path) =>
   new WebAssembly.Module(readFileSync(new URL(path, import.meta.url)));
 export const modules = {
-  sloop: compile("../../../packages/instrument/assets/sloop3.wasm"),
+  sloop: compile("../assets/sloop.wasm"),
   loom: compile("../assets/loom.wasm"),
   peak: compile("../assets/peak.wasm"),
 };

@@ -12,19 +12,24 @@ function Parameter({
   control: Control;
 }) {
   const value = () => s.patch().edits[c.id] ?? c.value;
-  const label = c.label.replaceAll("_", " ");
+  const label = () => {
+    const variants = c.labels;
+    const name =
+      variants?.names[s.patch().edits[variants.id] ?? variants.value];
+    return (name ?? c.label).replaceAll("_", " ");
+  };
   const display = (v: number) =>
     (c.choices ?? c.display)?.[v - c.min]?.replaceAll("_", " ") ?? String(v);
   return (
     <div class="parameter" data-edited={value() !== c.value} title={c.hint}>
       <div class="row">
-        <span>{label}</span>
+        <span>{label()}</span>
         <button
           class="plain"
           hidden={Boolean(c.choices) && value() === c.value}
           disabled={s.starting() || value() === c.value}
           title={`Default: ${display(c.value)}`}
-          aria-label={`Reset ${c.group} ${label} to ${display(c.value)}`}
+          aria-label={`Reset ${c.group} ${label()} to ${display(c.value)}`}
           onClick={() => s.edit(c, c.value)}
         >
           {value() !== c.value && "↺ "}
@@ -33,7 +38,7 @@ function Parameter({
       </div>
       {c.choices ? (
         <select
-          aria-label={`${c.group} ${label}`}
+          aria-label={`${c.group} ${label()}`}
           disabled={s.starting()}
           value={String(value())}
           onChange={(e) => {
@@ -51,7 +56,7 @@ function Parameter({
       ) : (
         <input
           type="range"
-          aria-label={`${c.group} ${label}`}
+          aria-label={`${c.group} ${label()}`}
           min={c.min}
           max={c.max}
           step="1"
@@ -168,7 +173,8 @@ export function Editor({ session: s }: { session: Session }) {
         </div>
         {s.current().source === "sloop" && (
           <p class="advice">
-            Muted sends stop feeding the returns. Tails ring out.
+            Muted sends let tails ring. Changing voice mode or unison size cuts
+            held notes; play them again.
           </p>
         )}
         <For each={groups()}>

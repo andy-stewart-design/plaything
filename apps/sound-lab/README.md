@@ -34,12 +34,16 @@ The editor exposes a selection of native parameters, not every modulation, routi
   - **Wave** and **Drift** can target engine, filter, voice, amp envelope and populated insert controls. **Wobble** has dedicated vibrato and volume depths. Switching type keeps matching knobs and discards unrelated edits. New fields start at the preset's values for its original type or LOOM defaults otherwise. Pump needs drum or metronome triggers, which this lab doesn't provide.
   - **Mod envelope 1** and **2** run per voice. Choose a target, set a nonzero signed amount and play a fresh note. Try **pitch** with a small amount, low sustain and **loop** on to repeat attack and decay while held. The available targets depend on the engine.
 - **PEAK:** oscillators, mixer, filter, envelopes, spread and effect controls. Bypass chorus, delay and reverb to hear the patch **with** bus distortion. Voice drive and bus distortion have separate switches. Spatial processors pause while bypassed; tails may resume.
-- **SLOOP:** engine controls and three send amounts. Bypassing a send stops new input without clearing its tail. These are not algorithm settings.
+- **SLOOP:** engine controls, envelope depths, track LFO, voice settings, ANALOG filter type, distortion, one insert and three sends. See the [factory modulation examples](../../docs/research/sound-lab-controls.md#sloop-listening-guide).
+  - Try **WOBBLE** in A, copy to B, hold a low note and reduce **LFO depths → Filter → cutoff** from 40 to 0. Compare with **1** / **2**, restore the depth and change the wave or free rate (2.46 Hz). Sync overrides free rate. Phase applies on a note trigger; fade starts on a new note.
+  - Envelopes and LFOs have fixed destinations. The editor names what each engine does with filter and shape modulation. Some depend on a waveform or model. The pitch envelope has its own short decay; FM6 uses operator envelopes instead of the track ADSR.
+  - **Changing voice mode or the effective unison size cuts held notes.** Play them again. Voices sets the polyphony limit or the number of unison copies (clamped to 2–8). Try detune in unison and note priority with overlapping notes in mono.
+  - Distortion feeds the insert. Try soft, hard, fold, fuzz, crush, phaser, flanger or chorus. The three knobs keep their values when the type changes; their labels follow the effect. Bypassing distortion or the insert zeros the amount or mix, retaining your edits. Bypassing a send stops new input without clearing its tail. The insert chorus is separate from the chorus send.
 
 ## How it runs
 
 - The lab creates one 44.1 kHz context, compiles three modules and starts two independent [processors](assets/reference.mjs). They receive the same note events; the [monitor](src/audio.ts) fades between their stereo outputs. Messages are not guaranteed to land on the same sample. Loading a different preset replaces only its instance, not the other slot's clock or DSP.
-- SLOOP uses the [packaged renderer](../../packages/instrument/assets/worklet.mjs) directly, with track 1 and master 1, so the comparison gain is **after** its limiter. This is a deliberate internal dependency of this lab, not a public API. [Phase 1](../../docs/research/sound-lab.md) used `Plaything.create()`, which owns its context and destination.
+- SLOOP uses the [packaged renderer](../../packages/instrument/assets/worklet.mjs) with a [lab build of the same browser adapter](native/sloop.c), with track 1 and master 1, so the comparison gain is **after** its limiter. This is a deliberate internal dependency of this lab, not a public API. [Phase 1](../../docs/research/sound-lab.md) used `Plaything.create()`, which owns its context and destination.
 - LOOM and PEAK use [independent C hosts](native/). LOOM renders its native 256 frames across two 128-frame browser quanta. PEAK runs its eight-voice configuration serially and disables arp latch so key-up releases the sound. The [sound inventory](../../docs/research/sound-inventory.md) describes the differences to listen for.
 
 ## Verify and rebuild
@@ -64,13 +68,13 @@ pnpm --filter sound-lab calibrate
 For native changes only, use Bash, Python 3 and Emscripten with its Binaryen tools. From the root on a fresh checkout:
 
 ```sh
-git submodule update --init vendor/fm1-loom vendor/peak-fm1
+git submodule update --init vendor/sloop3-fm1 vendor/fm1-loom vendor/peak-fm1
 git -C vendor/fm1-loom submodule update --init base
 git -C vendor/peak-fm1 submodule update --init fm1-base
 pnpm --filter sound-lab references:build
 ```
 
-Or set `LOOM_INCLUDE` and `PEAK_INCLUDE` to the `include/` directories from their respective pinned `fm1-base` revisions. They are **not** interchangeable. The scripts regenerate `assets/loom.wasm` and `assets/peak.wasm` only. The [PEAK build patch](native/peak-patch.py) inserts bypass checks after modulation in temporary source copies, not in the checkout.
+Or set `LOOM_INCLUDE` and `PEAK_INCLUDE` to the `include/` directories from their respective pinned `fm1-base` revisions. They are **not** interchangeable. The scripts regenerate the three lab WASM assets only. To rebuild just SLOOP, run `python3 apps/sound-lab/native/build-sloop.py` from the root. It uses the pinned browser build inputs, sample bank and adapter without changing the vendor checkout or production assets. Keep the packaged worklet and factory metadata at the same firmware revision. The [PEAK build patch](native/peak-patch.py) inserts bypass checks after modulation in temporary source copies, not in the checkout.
 
 After a host, control or bank change, run `pnpm --filter sound-lab controls` to regenerate `assets/controls.json` from the initialized references and packaged SLOOP metadata. This needs no native probes. Update the revision in [patch.ts](src/patch.ts) before reassigning a parameter ID or changing its meaning. Keep these files, the vendor pins, [sound IDs](assets/catalog.json) and [notices](public/NOTICES.txt) in sync. Normal builds never rebuild firmware.
 

@@ -13,7 +13,7 @@
     "calibrate": "node scripts/calibrate.mjs",
     "catalog": "node scripts/catalog.mjs",
     "controls": "node scripts/controls.mjs && prettier --write assets/controls.json",
-    "references:build": "cd ../.. && bash apps/sound-lab/native/build-loom.sh && bash apps/sound-lab/native/build-peak.sh"
+    "references:build": "cd ../.. && python3 apps/sound-lab/native/build-sloop.py && bash apps/sound-lab/native/build-loom.sh && bash apps/sound-lab/native/build-peak.sh"
   },
   "dependencies": {
     "@plaything/instrument": "workspace:*",

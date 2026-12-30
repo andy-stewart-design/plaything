@@ -113,6 +113,7 @@ static int mix_bypass(int track, int param)
 static const struct { const char *group; int first, last, engine; } pages[] = {
     {"Engine", TP_E1, TP_E4, -1}, {"Engine", TP_X1, TP_X4, -1},
     {"Pitch", TP_OCT, TP_OCT, -1},
+    {"Voice", TP_VMODE, TP_PORTA, -1},
     {"Oscillator 2", TP_O2FINE, TP_O2WAVE, EG_KNIT},
     {"Modulation", TP_KSYNC, TP_KSUB, EG_KNIT},
     {"Engine", TP_KANALOG, TP_KANALOG, EG_KNIT},
@@ -137,6 +138,7 @@ int control_id(unsigned page, int offset)
     int engine = pages[page].engine;
     if (engine >= 0 && engine != ppar[TRACK][TP_ENGINE]) return -1;
     int param = pages[page].first + offset;
+    if (pages[page].first == TP_VMODE && ppar[TRACK][TP_ENGINE] == EG_ACID) return -1;
     return param <= pages[page].last ? TRACK * NTP + param : -1;
 }
 
@@ -241,6 +243,12 @@ void edit(int id, int value)
     int track = id / NTP, param = id % NTP;
     if (id < 0 || (track != TRACK && track != AUX_FX1 && track != AUX_FX2)) return;
     if (value < control_min(id) || value > control_max(id)) return;
+    if (track == TRACK && param == TP_VMODE && value != ppar[track][param]
+        && ppar[track][TP_ENGINE] != EG_ACID) {
+        // Release under the old mode so both poly voices and the mono stack
+        // see their matching note-offs. Subsequent physical releases are harmless.
+        for (int midi = 0; midi < MIDI_COUNT; midi++) note_off(midi);
+    }
     if (param == TP_LTYPE) {
         // A mode reuses five bytes with different meanings. The editor sends
         // any retained values after the mode, in the same worklet message.

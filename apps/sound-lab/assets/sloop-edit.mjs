@@ -1,20 +1,59 @@
 import factory from "../../../packages/instrument/assets/factory.json" with { type: "json" };
 
-const sends = new Map(
+const presets = new Map(
   factory.engines.flatMap((engine) =>
-    engine.presets.map((preset) => [preset.id, preset.sends]),
+    engine.presets.map((preset) => [preset.id, preset]),
   ),
 );
 
-// Keep the requested send amounts separate from the effective levels. Zero
-// stops new input; the shared algorithms can finish playing their tails.
-export function sloopEditor(dsp) {
-  const levels = [...sends.get(dsp.state.tracks[0].preset)];
+// IDs 0–21 already belong to saved engine parameters, sends and bypasses.
+// The extra native controls have their own range, not the sequencer's param IDs.
+export const voiceBase = 22;
+export const effectBypass = 28;
+export const patchBase = 32;
+export const effects = [35, 40]; // SP_DIST and SP_IMIX
+
+export function sloopEditor(renderer) {
+  const preset = presets.get(renderer.state.tracks[0].preset);
+  const dsp = renderer.dsp;
+  const levels = [...preset.sends];
   const muted = [false, false, false];
+  let voice = preset.voice;
+  const wet = effects.map((p) => dsp.control_value(0, p));
+  const bypassed = [false, false];
+
+  function apply(param, value) {
+    if (!dsp.control_edit(0, param, value))
+      throw new RangeError("Invalid SLOOP patch edit");
+  }
+
   return (id, value) => {
-    if (id < 16) return dsp.send(["param", 0, id, value]);
-    if (id < 19) levels[id - 16] = value;
-    else muted[id - 19] = Boolean(value);
-    dsp.send(["sends", 0, levels.map((level, i) => (muted[i] ? 0 : level))]);
+    if (id < 16) return renderer.send(["param", 0, id, value]);
+    if (id < voiceBase) {
+      // Zero input lets shared return tails ring out.
+      if (id < 19) levels[id - 16] = value;
+      else muted[id - 19] = Boolean(value);
+      return renderer.send([
+        "sends",
+        0,
+        levels.map((level, i) => (muted[i] ? 0 : level)),
+      ]);
+    }
+    if (id < effectBypass) {
+      voice = voice.with(id - voiceBase, value);
+      return renderer.send(["voice", 0, voice]);
+    }
+    if (id < patchBase) {
+      const i = id - effectBypass;
+      bypassed[i] = Boolean(value);
+      return apply(effects[i], value ? 0 : wet[i]);
+    }
+    const param = id - patchBase;
+    const i = effects.indexOf(param);
+    if (i >= 0) {
+      wet[i] = value;
+      if (bypassed[i]) return;
+    }
+    apply(param, value);
   };
 }

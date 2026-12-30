@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import { controls } from "../scripts/sloop-controls.mjs";
 import { offline } from "../scripts/offline.mjs";
 import catalog from "../assets/catalog.json" with { type: "json" };
@@ -21,6 +22,64 @@ test("SLOOP factory controls cover the catalog and restore deterministically", (
       dsp.state.tracks[0].sends,
       entries.slice(-3).map((c) => c.value),
     );
+  }
+});
+
+test("WOBBLE matches the production renderer until its native LFO depth changes", async () => {
+  const { Renderer } =
+    await import("../../../packages/instrument/assets/worklet.mjs");
+  const wasm = new URL(
+    "../../../packages/instrument/assets/sloop3.wasm",
+    import.meta.url,
+  );
+  const reference = new Renderer(
+    new WebAssembly.Module(readFileSync(wasm)),
+    44100,
+    1,
+  );
+  reference.send(["preset", 0, 7]);
+  const { dsp, setControl } = offline("sloop", 7);
+  const cs = controls(dsp);
+  const depth = cs.find(
+    (c) => c.group === "LFO depths" && c.label === "Filter → cutoff",
+  );
+  assert.equal(depth.value, 40);
+  assert.equal(cs.find((c) => c.label === "Free rate").value, 74);
+  function render(renderer) {
+    const audio = new Float32Array(128 * 2 * 32);
+    for (let i = 0; i < audio.length; i += 256)
+      renderer.render(
+        audio.subarray(i, i + 128),
+        audio.subarray(i + 128, i + 256),
+      );
+    return audio;
+  }
+  for (const n of [reference, dsp]) n.send(["note", 0, 60, 100]);
+  assert.deepEqual(render(dsp), render(reference));
+  setControl(depth.id, 0);
+  const dry = render(dsp);
+  assert.ok(dry.some((v) => Math.abs(v) > 0.001));
+  assert.notDeepEqual(dry, render(reference));
+});
+
+test("SLOOP voice edits retain other fields; FX bypass retains requested settings", () => {
+  const { dsp, setControl } = offline("sloop", 7);
+  const cs = controls(dsp);
+  const edit = (group, label, v) =>
+    setControl(cs.find((c) => c.group === group && c.label === label).id, v);
+  edit("Voice", "Glide", 50);
+  edit("Voice", "Mode", 3);
+  assert.deepEqual(dsp.state.tracks[0].voice, [3, 8, 50, 0, 0, 40]);
+  edit("Insert", "Type", 6);
+  for (const [name, group, label, param] of [
+    ["Distortion", "Track", "Distortion", 35],
+    ["Insert", "Insert", "Mix", 40],
+  ]) {
+    edit("Bypass", name, 1);
+    edit(group, label, 52);
+    assert.equal(dsp.dsp.control_value(0, param), 0);
+    edit("Bypass", name, 0);
+    assert.equal(dsp.dsp.control_value(0, param), 52);
   }
 });
 
