@@ -12,6 +12,8 @@ class Audition extends AudioWorkletProcessor {
     // Supply compiled modules at construction. MessagePort cloning of a WASM
     // module can fail in AudioWorkletGlobalScope; live commands carry IDs only.
     this.modules = processorOptions.modules;
+    this.bpm = 120;
+    this.tempo(processorOptions.bpm ?? 120);
     this.load(processorOptions);
     this.port.onmessageerror = () => {
       this.stopped = true;
@@ -22,6 +24,7 @@ class Audition extends AudioWorkletProcessor {
       try {
         if (data.type === "stop") this.stopped = true;
         else if (data.type === "reset") this.load(data);
+        else if (data.type === "tempo") this.tempo(data.bpm);
         else if (data.type === "edit") this.edit(data.changes);
         else if (data.type === "note") this.note(data.pitch, data.velocity);
       } catch (error) {
@@ -49,6 +52,14 @@ class Audition extends AudioWorkletProcessor {
       this.setControl = exports.edit;
     }
     this.edit(changes);
+    this.tempo(this.bpm);
+  }
+
+  tempo(bpm) {
+    if (!Number.isInteger(bpm) || bpm < 40 || bpm > 240) return;
+    this.bpm = bpm;
+    if (this.source === "sloop") this.dsp.send(["tempo", bpm]);
+    else if (this.source === "loom") this.dsp.tempo(bpm);
   }
 
   edit(changes) {

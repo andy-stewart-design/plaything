@@ -20,6 +20,7 @@ async function compile(source: Source, signal: AbortSignal) {
 // while inaudible. Switching A/B only moves the post-render monitor gains.
 export async function startAudio(
   pair: Pair,
+  bpm: number,
   fail: (error: Error) => void,
   signal: AbortSignal,
 ) {
@@ -48,7 +49,7 @@ export async function startAudio(
       const node = new AudioWorkletNode(context, "lab-reference", {
         numberOfInputs: 0,
         outputChannelCount: [2],
-        processorOptions: { ...options(patch), modules },
+        processorOptions: { ...options(patch), modules, bpm },
       });
       const gain = context.createGain();
       gain.gain.value = 0;
@@ -75,6 +76,10 @@ export async function startAudio(
     });
     await Promise.all(channels.map((channel) => channel.ready));
     return {
+      tempo(bpm: number) {
+        for (const { node } of channels)
+          node.port.postMessage({ type: "tempo", bpm });
+      },
       monitor(slot: Slot, level: number) {
         const time = context.currentTime;
         channels.forEach(({ gain }, i) => {

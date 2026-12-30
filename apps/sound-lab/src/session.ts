@@ -42,6 +42,16 @@ function loadVariations() {
   }
 }
 
+function loadBpm() {
+  try {
+    const raw = localStorage.getItem("sound-lab:bpm:v1");
+    const value = raw === null ? NaN : Number(raw);
+    return Number.isInteger(value) && value >= 40 && value <= 240 ? value : 120;
+  } catch {
+    return 120;
+  }
+}
+
 export function createSession() {
   const [pair, setPair] = createSignal<Pair>([
     { sound: initial("loom:35"), edits: {} },
@@ -79,6 +89,17 @@ export function createSession() {
   }
   const [state, setState] = createSignal<"off" | "starting" | "live">("off");
   const [error, setError] = createSignal("");
+  const [bpm, setBpmValue] = createSignal(loadBpm());
+  function setBpm(value: number) {
+    if (!Number.isInteger(value) || value < 40 || value > 240) return;
+    setBpmValue(value);
+    player?.tempo(value);
+    try {
+      localStorage.setItem("sound-lab:bpm:v1", String(value));
+    } catch {
+      /* Storage is optional. */
+    }
+  }
   const [volume, setVolume] = createSignal(50);
   const [matching, setMatching] = createSignal(true);
   const [velocity, setVelocity] = createSignal(100);
@@ -227,10 +248,11 @@ export function createSession() {
       once: true,
     });
     try {
-      const audio = await startAudio(pair(), failed, signal);
+      const audio = await startAudio(pair(), bpm(), failed, signal);
       clearTimeout(timeout);
       if (signal.aborted) return audio.close();
       player = audio;
+      player.tempo(bpm());
       setState("live");
     } catch (reason) {
       failed(reason);
@@ -294,6 +316,8 @@ export function createSession() {
     error,
     toggle,
     panic,
+    bpm,
+    setBpm,
     volume,
     setVolume,
     velocity,

@@ -97,6 +97,17 @@ function Keyboard({ session: s }: { session: Session }) {
           </button>
         </div>
         <label>
+          Tempo <output>{s.bpm()} BPM</output>
+          <input
+            type="range"
+            min="40"
+            max="240"
+            step="1"
+            value={s.bpm()}
+            onInput={(e) => s.setBpm(e.currentTarget.valueAsNumber)}
+          />
+        </label>
+        <label>
           Velocity <output>{s.velocity()}</output>
           <input
             type="range"

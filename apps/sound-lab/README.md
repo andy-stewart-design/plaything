@@ -19,6 +19,8 @@ Use localhost or HTTPS with AudioWorklet and WebAssembly. Normal use and builds 
 5. Optional **Connect MIDI** requests input access. Connected devices use their own pitches and velocities. Note-off, sustain, all notes off and hotplug are supported. No MIDI output, clock, recording or SysEx. **Esc** cuts both slots; **Stop audio** closes the session and disconnects MIDI.
 6. Star a sound, write notes, or type a new or existing collection name and press **Add**. Use the library filter to revisit those sounds. Removing the last member removes the collection. The library and manual trims are local to this browser and origin (`sound-lab:library:v1`), not synced. Clearing site data removes them. Slot choices and listening level reset on reload.
 
+The lab-wide **Tempo** sets synced LOOM and SLOOP rates in both slots (40–240 BPM, default 120). It is saved locally when browser storage is available, independently of presets. PEAK is unchanged. This is not a transport or phase synchronization: the slots need not align, and LOOM Pump still needs triggers the lab does not provide.
+
 ## Edit and compare
 
 1. Search for LOOM **dusty pad** in A. Open **Edit A**, then **Copy to B**. This copies the current patch and switches monitoring to B. Lower **Level**, hold a note and move **Width** to zero. Compare with **1** / **2**, then try **Voices** (copies _within_ each note). On **juno pad**, try bypassing the Juno insert instead. A nonzero LOOM octave appears on the slot card.

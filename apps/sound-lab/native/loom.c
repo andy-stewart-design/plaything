@@ -65,6 +65,11 @@ int init(int id)
     return 1;
 }
 
+void tempo(int bpm)
+{
+    if (ready && bpm >= 40 && bpm <= 240) engine_tempo(bpm * 10);
+}
+
 void note_off(int midi)
 {
     if (!ready || midi < 0 || midi >= MIDI_COUNT || !held[midi]) return;
