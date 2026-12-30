@@ -141,3 +141,17 @@ test("LOOM mode changes release held notes under the old mode", () => {
     assert.ok(render(node, 40).some((x) => Math.abs(x) > 0.00001));
   }
 });
+
+test("LOOM Mix labels retain native IDs and ranges", () => {
+  const mix = controls(offline("loom", 10).dsp, {}).filter(
+    (c) => c.group === "Mix",
+  );
+  assert.deepEqual(
+    mix.map(({ id, label, min, max }) => [id, label, min, max]),
+    [
+      [388, "Volume", 0, 127],
+      [428, "Track Level", 0, 127],
+      [429, "Pan", 0, 127],
+    ],
+  );
+});

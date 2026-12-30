@@ -10,6 +10,7 @@ const presets = new Map(
 // The extra native controls have their own range, not the sequencer's param IDs.
 export const voiceBase = 22;
 export const effectBypass = 28;
+export const mixBase = 30;
 export const patchBase = 32;
 export const effects = [35, 40]; // SP_DIST and SP_IMIX
 
@@ -19,6 +20,7 @@ export function sloopEditor(renderer) {
   const levels = [...preset.sends];
   const muted = [false, false, false];
   let voice = preset.voice;
+  const mixer = { level: 70, pan: 0, mute: false };
   const wet = effects.map((p) => dsp.control_value(0, p));
   const bypassed = [false, false];
 
@@ -42,6 +44,10 @@ export function sloopEditor(renderer) {
     if (id < effectBypass) {
       voice = voice.with(id - voiceBase, value);
       return renderer.send(["voice", 0, voice]);
+    }
+    if (id >= mixBase && id < patchBase) {
+      mixer[id === mixBase ? "level" : "pan"] = value;
+      return renderer.send(["mixer", 0, { ...mixer }]);
     }
     if (id < patchBase) {
       const i = id - effectBypass;

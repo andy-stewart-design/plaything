@@ -30,6 +30,10 @@ export function controls(dsp, _sound, allModes = false) {
     }
     if (label === "voices")
       control.hint = "Copies per note, not keyboard polyphony.";
+    if (group === "Mix") {
+      control.label =
+        { volume: "Volume", level: "Track Level", pan: "Pan" }[label] ?? label;
+    }
     if (group === "Pitch") {
       control.label = "Octave";
       control.hint = "Transposes incoming notes.";

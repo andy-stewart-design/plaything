@@ -251,7 +251,7 @@ export default function App() {
         </div>
         <div class="row power-controls">
           <label>
-            Level <output>{s.volume()}%</output>
+            Monitor Level <output>{s.volume()}%</output>
             <input
               type="range"
               min="0"

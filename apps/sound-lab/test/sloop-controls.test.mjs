@@ -143,3 +143,71 @@ test("SLOOP send edits independently silence returns without cutting the voice",
   assert.ok(difference > 0.01);
   assert.ok(energy > 0.01);
 });
+
+test("SLOOP Mix edits retain the other field and reset per renderer", () => {
+  const a = offline("sloop", 7),
+    b = offline("sloop", 7);
+  const cs = controls(a.dsp);
+  const level = cs.find((c) => c.group === "Mix" && c.label === "Track Level");
+  const pan = cs.find((c) => c.group === "Mix" && c.label === "Pan");
+  assert.deepEqual(
+    [level.min, level.max, level.value, pan.min, pan.max, pan.value],
+    [0, 100, 70, -100, 100, 0],
+  );
+  a.setControl(level.id, 40);
+  a.setControl(pan.id, -80);
+  assert.deepEqual(a.dsp.state.tracks[0].mixer, {
+    level: 40,
+    pan: -80,
+    mute: false,
+  });
+  assert.equal(b.dsp.state.tracks[0].mixer, undefined);
+  a.load({
+    source: "sloop",
+    preset: 7,
+    changes: [
+      [pan.id, 80],
+      [level.id, 40],
+    ],
+  });
+  assert.deepEqual(a.dsp.state.tracks[0].mixer, {
+    level: 40,
+    pan: 80,
+    mute: false,
+  });
+  a.setControl(level.id, 70);
+  a.setControl(pan.id, 0);
+  assert.deepEqual(a.dsp.state.tracks[0].mixer, {
+    level: 70,
+    pan: 0,
+    mute: false,
+  });
+});
+
+test("SLOOP Mix level and pan affect rendered PCM", () => {
+  function energy(level, pan) {
+    const node = offline("sloop", 7);
+    const mix = controls(node.dsp).filter((c) => c.group === "Mix");
+    node.setControl(mix[0].id, level);
+    node.setControl(mix[1].id, pan);
+    for (const id of [19, 20, 21]) node.setControl(id, 1);
+    node.note(60, 100);
+    let l = 0,
+      r = 0;
+    for (let i = 0; i < 100; i++) {
+      const left = new Float32Array(128),
+        right = new Float32Array(128);
+      node.process([], [[left, right]]);
+      l += left.reduce((n, v) => n + v * v, 0);
+      r += right.reduce((n, v) => n + v * v, 0);
+    }
+    return [l, r];
+  }
+  const center = energy(70, 0),
+    quiet = energy(0, 0),
+    left = energy(70, -100),
+    right = energy(70, 100);
+  assert.ok(center[0] + center[1] > (quiet[0] + quiet[1]) * 10);
+  assert.ok(left[0] > left[1] * 2);
+  assert.ok(right[1] > right[0] * 2);
+});

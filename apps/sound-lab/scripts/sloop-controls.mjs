@@ -2,6 +2,7 @@ import factory from "../../../packages/instrument/assets/factory.json" with { ty
 import {
   voiceBase,
   effectBypass,
+  mixBase,
   patchBase,
   effects,
 } from "../assets/sloop-edit.mjs";
@@ -173,6 +174,22 @@ export function controls(renderer, sound) {
     voice(3, "Glide mode", 0, 1, { choices: ["rate", "time"] }),
     voice(4, "Note priority", 0, 2, { choices: ["last", "low", "high"] }),
     voice(5, "Unison detune", 0, 127),
+    {
+      id: mixBase,
+      group: "Mix",
+      label: "Track Level",
+      min: 0,
+      max: 100,
+      value: 70,
+    },
+    {
+      id: mixBase + 1,
+      group: "Mix",
+      label: "Pan",
+      min: -100,
+      max: 100,
+      value: 0,
+    },
     param(effects[0], "Track", "Distortion"),
     insert,
     ...["A", "B", "C"].map((label, i) =>
