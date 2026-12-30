@@ -211,3 +211,64 @@ test("SLOOP Mix level and pan affect rendered PCM", () => {
   assert.ok(left[0] > left[1] * 2);
   assert.ok(right[1] > right[0] * 2);
 });
+
+test("SLOOP Slicer metadata, bounds, isolation and variation reload", () => {
+  const a = offline("sloop", 7),
+    b = offline("sloop", 7);
+  const cs = controls(a.dsp).filter((c) => c.group === "Slicer");
+  assert.deepEqual(
+    cs.map((c) => [c.id, c.min, c.max, c.value]),
+    [
+      [73, 0, 2, 0],
+      [74, 1, 16, 1],
+      [75, 0, 5, 1],
+      [76, 0, 127, 127],
+    ],
+  );
+  assert.deepEqual(cs[2].choices, [
+    "1/8",
+    "1/16",
+    "1/32",
+    "1/8T",
+    "1/16T",
+    "1/32T",
+  ]);
+  for (const c of cs) {
+    assert.equal(a.dsp.dsp.control_edit(0, c.id - 32, c.min - 1), 0);
+    assert.equal(a.dsp.dsp.control_edit(0, c.id - 32, c.max + 1), 0);
+    a.setControl(c.id, c.max);
+    assert.equal(a.dsp.dsp.control_value(0, c.id - 32), c.max);
+    assert.equal(b.dsp.dsp.control_value(0, c.id - 32), c.value);
+  }
+  a.load({ source: "sloop", preset: 7, changes: cs.map((c) => [c.id, c.max]) });
+  for (const c of cs)
+    assert.equal(a.dsp.dsp.control_value(0, c.id - 32), c.max);
+});
+
+test("SLOOP Slicer gate and stutter change audition audio and follow tempo", () => {
+  function render(mode, bpm, rate = 1) {
+    const node = offline("sloop", 7);
+    node.port.onmessage({ data: { type: "tempo", bpm } });
+    for (const id of [19, 20, 21]) node.setControl(id, 1);
+    node.setControl(73, mode);
+    node.setControl(75, rate);
+    node.note(60, 100);
+    const out = [];
+    for (let i = 0; i < 400; i++) {
+      const l = new Float32Array(128),
+        r = new Float32Array(128);
+      node.process([], [[l, r]]);
+      out.push(...l);
+    }
+    return out;
+  }
+  const off = render(0, 120),
+    gate = render(1, 120),
+    stutter = render(2, 120);
+  assert.ok(gate.some((v) => Math.abs(v) > 0.001));
+  assert.notDeepEqual(gate, off);
+  assert.notDeepEqual(stutter, off);
+  assert.notDeepEqual(gate, render(1, 180));
+  assert.notDeepEqual(gate, render(1, 120, 2));
+  assert.deepEqual(off, render(0, 120, 2));
+});

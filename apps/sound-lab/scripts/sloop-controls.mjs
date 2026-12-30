@@ -206,6 +206,12 @@ export function controls(renderer, sound) {
       }),
     ),
     param(effects[1], "Insert", "Mix"),
+    param(41, "Slicer", "Mode", { choices: ["off", "gate", "stutter"] }),
+    param(42, "Slicer", "Pattern"),
+    param(43, "Slicer", "Rate", {
+      choices: ["1/8", "1/16", "1/32", "1/8T", "1/16T", "1/32T"],
+    }),
+    param(44, "Slicer", "Depth"),
     bypass(effectBypass, "Distortion"),
     bypass(effectBypass + 1, "Insert"),
     ...sends.map((name, i) => bypass(19 + i, name + " send")),

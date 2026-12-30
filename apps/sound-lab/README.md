@@ -84,3 +84,13 @@ After a host, control or bank change, run `pnpm --filter sound-lab controls` to 
 ## Distribution
 
 Local research only for now. The Vite build includes [firmware credits](public/NOTICES.txt) and the four instrument notices, not a source archive. Before sharing binaries, supply version-matched source alongside them, including the pinned firmware and base headers, generator inputs, [empty LOOM sample metadata](../../docs/research/loom/samples.h), lab hosts and build scripts. The linked LOOM module is GPL-3.0-only even without the sample bank; see its [licensing inventory](../../vendor/fm1-loom/LICENSING.md). PEAK is MPL-2.0. Retain the covered source, licenses and attribution; verify provenance before distribution.
+
+### SLOOP Slicer
+
+The Slicer section exposes the native per-track gate and stutter: choose a
+pattern (1–16), rate (straight or triplet), and depth, then select Gate or
+Stutter. It runs during audition using the lab tempo even with transport
+stopped. Stutter records live steps and repeats them on closed steps; capture
+is limited to three shared native recording slots and approximately 186 ms.
+The current step and stutter capture update at native step boundaries; switching
+modes can therefore take a step before a new capture begins.

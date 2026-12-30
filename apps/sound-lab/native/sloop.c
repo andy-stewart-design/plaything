@@ -4,7 +4,7 @@
 #include "browser/adapter.c"
 
 _Static_assert(SP_EFLT == 12 && SP_LRATE == 16 && SP_ESYNC == 27 &&
-               SP_FTYPE == 34 && SP_IMIX == 40, "update sloop-controls.mjs");
+               SP_FTYPE == 34 && SP_IMIX == 40 && SP_SLCR == 41 && SP_SLDEPTH == 44, "update sloop-controls.mjs");
 
 static int editable(int track, int id)
 {
@@ -13,7 +13,7 @@ static int editable(int track, int id)
     return (id >= SP_EFLT && id <= SP_ESHP) ||
            (id >= SP_LRATE && id <= SP_ESYNC) ||
            (id == SP_FTYPE && engine == ENG_VA) ||
-           (id >= SP_DIST && id <= SP_IMIX);
+           (id >= SP_DIST && id <= SP_SLDEPTH);
 }
 
 int control_min(int id) { return (unsigned)id < SP_N ? gb_sp[id].min : 0; }
