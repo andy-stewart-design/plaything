@@ -15,10 +15,7 @@ class RuntimeProcessor extends AudioWorkletProcessor {
         this.port.postMessage({
           status,
           part,
-          generation:
-            part === 0 || part === 1
-              ? this.renderer.generation(part)
-              : undefined,
+          generation: this.renderer.generation(part),
           frame: this.renderer.nextFrame,
         });
       }

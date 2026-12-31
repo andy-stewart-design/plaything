@@ -3,12 +3,14 @@
  * app/{presets,preset_data}.c. Include the implementation for the private
  * env_run, seg_k and mix32 helpers. Unused mixer/FX paths are dead-stripped. */
 #include "engine/sound.c"
+#include "rayon.h"
 
 extern const gb_engine gb_eng_va;
 const gb_engine *const gb_engines[] = { [ENG_VA] = &gb_eng_va };
 const int gb_nengines = 1;
 
-enum { VOICES = 8, PARTS = 2, TRAP_PLUCK = 0, WARM_PAD, PRESETS };
+enum { VOICES = 8, PARTS = 3, TRAP_PLUCK = 0, WARM_PAD, RAYON };
+_Static_assert(GB_BLOCK == 64, "Rayon renders one 64-frame chunk per interval");
 typedef struct {
     double start;
     int frames;
@@ -42,7 +44,7 @@ static void prepare(gb_track *track, int count)
 }
 
 /* Prepared once. Neither note starts nor patch replacement builds tables. */
-static gb_track presets[PRESETS];
+static gb_track presets[2];
 static void preset(gb_track *track, const int engine[8], const int env[4], int depth, int gain)
 {
     gb_patch *patch = &track->patch;
@@ -119,7 +121,7 @@ static void start(Analog *a, int note, int velocity)
     gb_eng_va.start(slot, &a->track.patch, fresh);
 }
 
-static void render_part(Analog *a, const Interval *interval, float *out)
+static void analog_render(Analog *a, const Interval *interval, float *out)
 {
     const gb_patch *patch = &a->track.patch;
     float trim = gb_db(0.5f * (float)gb_pv(patch->p, SP_TRIM));
@@ -161,30 +163,52 @@ static void render_part(Analog *a, const Interval *interval, float *out)
 
 /* Private host ABI. Parts never share allocation, noise or modulation state.
  * The JS bridge validates event addresses, MIDI values and generations. */
-static Analog parts[PARTS];
-static int active[PARTS];
+typedef struct {
+    int preset;
+    union { Analog analog; Rayon rayon; };
+} Part;
+static Part parts[PARTS];
 static float taps[PARTS][2 * GB_BLOCK], mix[2 * GB_BLOCK];
 
 int load(int part, int id)
 {
-    if (part < 0 || part >= PARTS || id < -1 || id >= PRESETS) return 0;
-    memset(&parts[part], 0, sizeof parts[part]);
-    if (id >= 0) parts[part].track = presets[id];
-    active[part] = id >= 0;
+    if (part < 0 || part >= PARTS || id < -1 || id > RAYON) return 0;
+    Part *p = &parts[part];
+    memset(p, 0, sizeof *p);
+    p->preset = id;
+    if (id == RAYON) rayon_init(&p->rayon);
+    else if (id >= 0) p->analog.track = presets[id];
     return 1;
 }
-void note_on(int part, int note, int velocity) { start(&parts[part], note, velocity); }
+void note_on(int part, int note, int velocity)
+{
+    Part *p = &parts[part];
+    if (p->preset == RAYON) rayon_on(&p->rayon, note, velocity);
+    else start(&p->analog, note, velocity);
+}
 void note_off(int part, int note)
 {
+    Part *p = &parts[part];
+    if (p->preset == RAYON) {
+        rayon_off(&p->rayon, note);
+        return;
+    }
     for (int i = 0; i < VOICES; ++i) {
-        gb_voice *v = &parts[part].voices[i];
+        gb_voice *v = &p->analog.voices[i];
         if (v->state == V_ON && v->note == note) {
             v->state = V_REL;
             v->eg = EG_REL;
         }
     }
 }
-void cutoff(int part, int value) { gb_patch_set(&parts[part].track.patch, SP_E4, value); }
+void cutoff(int part, int value)
+{
+    if (parts[part].preset != RAYON) gb_patch_set(&parts[part].analog.track.patch, SP_E4, value);
+}
+void brightness(int part, int value)
+{
+    if (parts[part].preset == RAYON) rayon_brightness(&parts[part].rayon, value);
+}
 float *tap(int part) { return taps[part]; }
 float *render(double frame, float bpm)
 {
@@ -192,8 +216,10 @@ float *render(double frame, float bpm)
     memset(mix, 0, sizeof mix);
     for (int i = 0; i < PARTS; ++i) {
         memset(taps[i], 0, sizeof taps[i]);
-        if (!active[i]) continue;
-        render_part(&parts[i], &interval, taps[i]);
+        Part *p = &parts[i];
+        if (p->preset < 0) continue;
+        if (p->preset == RAYON) rayon_render(&p->rayon, taps[i]);
+        else analog_render(&p->analog, &interval, taps[i]);
         /* Fixed headroom, independent of the other part's activity. */
         for (int n = 0; n < 2 * GB_BLOCK; ++n) mix[n] += 0.25f * taps[i][n];
     }

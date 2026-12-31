@@ -35,7 +35,7 @@ function run(label, scenario) {
     return exports;
   });
   const output = [new Float32Array(64), new Float32Array(64)];
-  const taps = Array.from({ length: 2 }, () => [
+  const taps = Array.from({ length: 3 }, () => [
     new Float32Array(64),
     new Float32Array(64),
   ]);
@@ -83,7 +83,18 @@ function run(label, scenario) {
     }
   }
 
-  scenario({ apply, compare, taps });
+  // Exercise the SLOOP taps with a third, non-SLOOP voice in the same mix.
+  assert.equal(
+    runtime.apply({
+      type: "on",
+      part: 2,
+      generation: 1,
+      note: 55,
+      velocity: 107,
+    }),
+    "ok",
+  );
+  scenario({ apply, compare, taps: taps.slice(0, 2) });
   total += frames;
   console.log(`${label}: ${frames} frames per part match the SLOOP dry buses.`);
 }

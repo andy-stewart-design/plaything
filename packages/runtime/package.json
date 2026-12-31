@@ -4,9 +4,9 @@
   "type": "module",
   "scripts": {
     "wasm": "sh build.sh",
-    "check": "node --check assets/renderer.mjs && node --check assets/worklet.mjs && node --check reference/compare.mjs && node --check test/runtime.test.mjs",
+    "check": "node --check assets/renderer.mjs && node --check assets/worklet.mjs && node --check reference/compare.mjs && node --check reference/rayon-compare.mjs && node --check test/runtime.test.mjs",
     "lint": "oxlint assets reference test",
     "test": "node --test test/*.test.mjs",
-    "compare": "node reference/compare.mjs"
+    "compare": "node reference/compare.mjs && node reference/rayon-compare.mjs"
   }
 }

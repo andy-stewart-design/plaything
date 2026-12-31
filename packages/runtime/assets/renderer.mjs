@@ -1,11 +1,11 @@
 // Internal bridge shared by the worklet and the offline dry-bus checks.
 const block = 64;
-const presets = ["TRAP PLUCK", "WARM PAD"];
+const presets = ["TRAP PLUCK", "WARM PAD", "rayon"];
 const midi = (n) => Number.isInteger(n) && n >= 0 && n <= 127;
-const validControl = (e) =>
+const validControl = (e, preset) =>
   (e.type === "on" && midi(e.note) && midi(e.velocity) && e.velocity > 0) ||
   (e.type === "off" && midi(e.note)) ||
-  (e.type === "cutoff" && midi(e.value));
+  (e.type === (preset === "rayon" ? "brightness" : "cutoff") && midi(e.value));
 
 export class Renderer {
   #dsp;
@@ -15,8 +15,9 @@ export class Renderer {
   #cursor = block;
   #nextFrame = 0;
   #bpm = 120;
-  #slots = [0, 1];
-  #generations = [1, 1];
+  // Initial assignments in the three native slots, not a slot per preset.
+  #slots = [0, 1, 2];
+  #generations = this.#slots.map(() => 1);
   // One busy part can't take the other part's release capacity.
   #queues = this.#slots.map(() => ({
     events: Array.from({ length: 128 }),
@@ -29,7 +30,8 @@ export class Renderer {
     this.#dsp = exports;
     this.#memory = new Float32Array(exports.memory.buffer);
     this.#taps = this.#slots.map((id, part) => {
-      exports.load(part, id);
+      if (!exports.load(part, id))
+        throw new Error("Runtime slot layout mismatch");
       return new Float32Array(
         exports.memory.buffer,
         exports.tap(part),
@@ -43,7 +45,7 @@ export class Renderer {
   }
 
   generation(part) {
-    return this.#generations[part];
+    if (Number.isInteger(part)) return this.#generations[part];
   }
 
   // Lifecycle changes apply at the next unrendered block. Do not discard a
@@ -71,7 +73,8 @@ export class Renderer {
       return "ok";
     }
     const part = event?.part;
-    if (part !== 0 && part !== 1) return "invalid";
+    if (!Number.isInteger(part) || part < 0 || part >= this.#slots.length)
+      return "invalid";
     if (event.generation !== this.#generations[part]) return "stale";
     if (event.type === "replace" && event.frame === undefined) {
       const id = presets.indexOf(event.preset);
@@ -84,7 +87,11 @@ export class Renderer {
       return this.#load(part, this.#slots[part]);
 
     const frame = event.frame === undefined ? this.#nextFrame : event.frame;
-    if (!validControl(event) || !Number.isSafeInteger(frame) || frame < 0)
+    if (
+      !validControl(event, presets[this.#slots[part]]) ||
+      !Number.isSafeInteger(frame) ||
+      frame < 0
+    )
       return "invalid";
     const queue = this.#queues[part];
     const events = queue.events;
@@ -116,6 +123,7 @@ export class Renderer {
         events[queue.count] = undefined;
         if (e.type === "on") this.#dsp.note_on(part, e.note, e.velocity);
         else if (e.type === "off") this.#dsp.note_off(part, e.note);
+        else if (e.type === "brightness") this.#dsp.brightness(part, e.value);
         else this.#dsp.cutoff(part, e.value);
       }
     }

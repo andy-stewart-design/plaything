@@ -6,7 +6,7 @@
 
 Build this experiment alongside `@plaything/instrument` in a new private `packages/runtime` (`@plaything/runtime`). Do not switch the sequencer or sound check, publish a new API, replace the lab's references or change the production firmware pins. Production migration is a separate decision.
 
-**Progress:** [Step 2](../packages/runtime/README.md) passed the [two-part isolation and dry comparisons](research/integrated-runtime.md#step-2-two-analog-parts). Next: step 3, LOOM Rayon alongside both ANALOG parts. No Sound Lab integration yet.
+**Progress:** [Step 3](../packages/runtime/README.md) passed the [three-part checks](research/integrated-runtime.md#step-3-rayon-alongside-analog). Next: step 4, opt-in Sound Lab comparison and listening. No app uses the new runtime yet.
 
 ## Why this order
 
@@ -38,9 +38,9 @@ See [extraction boundaries and source links](research/integrated-runtime.md#extr
 
 ### 3. Add LOOM Rayon without importing the LOOM project
 
-- [ ] Inventory the exact [Rayon dependencies](../vendor/fm1-loom/app/dsp/synth.c#L607-L747), helpers, math headers and generated preset inputs. Isolate include paths and symbols. Keep a reviewable extraction with provenance rather than linking both lab hosts or rewriting the vendor checkout. Preserve voice-local phase, feedback, velocity/key scaling, ratio and tine decay.
-- [ ] Compare a basic two-operator `rayon` sound with an original generator tap using the same prepared inputs. Exercise a different ratio and velocity. Add the required native envelope, filter, modulation and gain stages for a playable dry patch. Verify one brightness edit. Don't claim Stack/Layer, Tape, sends or wet preset parity from this result.
-- [ ] Run Rayon alongside both ANALOG parts. Reuse timing, event delivery, storage conventions and summing, not SLOOP's synthesis semantics by default. Repeat the isolation checks, including replacing a part with the other engine. Measure static memory, incremental part/voice and buffer costs, and render time during a representative chord, edits and release tails. Record host, build, workload, peaks and limitations.
+- [x] Inventory the exact [Rayon dependencies](../vendor/fm1-loom/app/dsp/synth.c#L607-L747), helpers, math headers and generated preset inputs. Isolate include paths and symbols. Keep a reviewable extraction with provenance rather than linking both lab hosts or rewriting the vendor checkout. Preserve voice-local phase, feedback, velocity/key scaling, ratio and tine decay.
+- [x] Compare a basic two-operator `rayon` sound with an original generator tap using the same prepared inputs. Exercise a different ratio and velocity. Add the required native envelope, filter, modulation and gain stages for a playable dry patch. Verify one brightness edit. Don't claim Stack/Layer, Tape, sends or wet preset parity from this result.
+- [x] Run Rayon alongside both ANALOG parts. Reuse timing, event delivery, storage conventions and summing, not SLOOP's synthesis semantics by default. Repeat the isolation checks, including replacing a part with the other engine. Measure static memory, incremental part/voice and buffer costs, and render time during a representative chord, edits and release tails. Record host, build, workload, peaks and limitations.
 
 **Pass:** three simultaneously audible parts, independently addressable, in one instance. A non-SLOOP engine required no second playback clock or worklet. Report which code was actually shared, which assumptions failed, and whether the worst observed whole callback fits the ~2.90 ms quantum. A short timing check is not a real-time guarantee.
 

@@ -24,7 +24,7 @@ function send(r, part, event) {
 
 function block(r, frames = 128) {
   const mix = stereo(frames);
-  const taps = [stereo(frames), stereo(frames)];
+  const taps = [stereo(frames), stereo(frames), stereo(frames)];
   r.render(...mix, taps);
   for (const channels of [mix, ...taps]) {
     assert.ok(channels[0].every(Number.isFinite));
@@ -66,11 +66,12 @@ test("a held edit changes the filter, not the note lifecycle", () => {
 
 // Render the same timelines solo and together. Swapping physical slots reverses
 // the native loop order without a test-only render mode in the binary.
-function session(pluck, pad) {
+function session(pluck, pad, rayon = null) {
   const r = new Renderer(module);
-  for (const part of [0, 1]) {
+  for (const part of [0, 1, 2]) {
     if (part === pluck) send(r, part, replace("TRAP PLUCK"));
     else if (part === pad) send(r, part, replace("WARM PAD"));
+    else if (part === rayon) send(r, part, replace("rayon"));
     else send(r, part, retire);
   }
   const play = (part, event) => {
@@ -81,15 +82,19 @@ function session(pluck, pad) {
     const { mix, taps } = block(r, frames);
     for (let ch = 0; ch < 2; ++ch) {
       for (let i = 0; i < frames; ++i) {
-        const sum = 0.25 * taps[0][ch][i] + 0.25 * taps[1][ch][i];
-        assert.equal(mix[ch][i], Math.fround(sum));
+        // Native summing rounds to float32 after each addition.
+        let sum = 0;
+        for (const tap of taps) sum = Math.fround(sum + 0.25 * tap[ch][i]);
+        assert.equal(mix[ch][i], sum);
       }
     }
-    chunks.push({ pluck: taps[pluck], pad: taps[pad], mix });
+    chunks.push({ pluck: taps[pluck], pad: taps[pad], rayon: taps[rayon] });
   }
   play(pluck, on);
   play(pad, on);
+  play(rayon, on);
   capture(512);
+  play(rayon, { type: "brightness", value: 103 });
   play(pluck, edit);
   play(pluck, off);
   capture(512);
@@ -106,6 +111,15 @@ function session(pluck, pad) {
   play(pad, reset);
   play(pluck, off);
   capture(256);
+  play(pluck, replace("rayon"));
+  play(pluck, on);
+  play(pad, on);
+  capture(128);
+  for (let note = 54; note < 66; ++note) play(rayon, { ...on, note });
+  capture(256);
+  play(rayon, replace("TRAP PLUCK"));
+  play(rayon, on);
+  capture(256);
   return chunks;
 }
 
@@ -121,6 +135,43 @@ test("solo taps survive overlap, steals, reset, replacement and reverse order", 
   assert.ok(!silent(both[0].pluck) && !silent(both[0].pad));
   assert.ok(silent(both[3].pluck) && !silent(both[3].pad));
   assert.ok(!silent(both[6].pluck) && silent(both[6].pad));
+});
+
+test("all three taps survive slot reordering and replacements across engines", () => {
+  const all = session(0, 1, 2);
+  const solo = session(null, null, 2);
+  const analog = session(0, 1);
+  assert.deepEqual(session(2, 1, 0), all);
+  assert.ok(Object.values(all[0]).every((tap) => !silent(tap)));
+  for (let i = 0; i < all.length; ++i) {
+    assert.deepEqual(all[i].rayon, solo[i].rayon);
+    assert.deepEqual(all[i].pluck, analog[i].pluck);
+    assert.deepEqual(all[i].pad, analog[i].pad);
+  }
+});
+
+test("brightness belongs to Rayon, including after changing engines", () => {
+  const r = new Renderer(module);
+  const brightness = { type: "brightness", value: 109 };
+  const apply = (part, event) =>
+    r.apply({ part, generation: r.generation(part), ...event });
+  assert.equal(apply(0, brightness), "invalid");
+  assert.equal(apply(2, edit), "invalid");
+  send(r, 0, { ...edit, frame: 128 });
+  send(r, 0, replace("rayon"));
+  send(r, 0, on);
+  send(r, 2, on);
+  const before = block(r, 512).taps;
+  assert.deepEqual(before[0], before[2]);
+  send(r, 0, brightness);
+  const after = block(r, 512).taps;
+  assert.notDeepEqual(after[0], after[2]);
+  send(r, 0, replace("WARM PAD"));
+  assert.equal(apply(0, brightness), "invalid");
+  assert.ok(silent(block(r).taps[0]));
+  send(r, 2, off);
+  block(r, 64 * 512);
+  assert.ok(silent(block(r).taps[2]));
 });
 
 test("one timeline rounds up, preserves FIFO ties and applies late events next block", () => {
@@ -204,15 +255,20 @@ test("worklet and offline renderer agree over successive quanta", async () => {
   const processor = new Processor({ processorOptions: { module } });
   const r = new Renderer(module);
   const output = stereo(128);
-  for (const event of [on, edit, off, reset, on]) {
-    const data = { ...event, part: 1, generation: 1 };
+  for (const part of [0, 1]) {
+    const data = { ...on, part, generation: 1 };
+    processor.port.onmessage({ data });
+    r.apply(data);
+  }
+  for (const event of [on, { type: "brightness", value: 88 }, off, reset, on]) {
+    const data = { ...event, part: 2, generation: 1 };
     processor.port.onmessage({ data });
     r.apply(data);
     assert.equal(processor.process([], [output]), true);
     assert.deepEqual(output, block(r).mix);
   }
   assert.deepEqual(replies, [
-    { status: "ok", part: 1, generation: 2, frame: 384 },
-    { status: "stale", part: 1, generation: 2, frame: 512 },
+    { status: "ok", part: 2, generation: 2, frame: 384 },
+    { status: "stale", part: 2, generation: 2, frame: 512 },
   ]);
 });

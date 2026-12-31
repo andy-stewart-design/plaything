@@ -79,3 +79,29 @@ Two local rebuilds produced the same 10,987-byte WASM. A separate Node test exer
 - [Isolation checks](../../packages/runtime/test/runtime.test.mjs) compared solo taps with the same parts together, then exchanged physical slots to reverse rendering order. Taps stayed identical across overlapping pitches, local voice pressure, replacement and reset. Both mix channels matched the float sum with fixed 0.25 gain per part. Scheduled and late events, generation checks, partial buffers and queue overflow were exercised in Node.
 
 This establishes independence for these dry parts and event sequences, not arbitrary firmware, processed patch parity, a listening verdict or browser deadline performance. The two free-rate recipes don't test tempo-synchronized DSP.
+
+## Step 3: Rayon alongside ANALOG
+
+**Measured** on the changes against `1def28c`, with SLOOP `74f5a83`, LOOM `052be23`, base `3d3fb89`, Emscripten 7.0.5-git and Node 24.21.0. See [rebuild, comparison commands and provenance](../../packages/runtime/README.md). All three dry parts run in one WASM instance. The two engines share the host's cadence, event delivery, slot lifecycle, per-part buffers and stereo sum. They don't share a voice definition, allocator or envelope implementation. The 64-frame interval happens to fit both engines; LOOM's full 256-frame effects timing wasn't needed for the dry part.
+
+### Fidelity and isolation
+
+- The [generator probe](../../packages/runtime/reference/rayon-probe.c) compared **76,800 mono samples exactly** with the original static LOOM functions. Four cases at 110–880 Hz, varied prepared velocity, ratio, edge, fall and key scaling, 300 chunks each, changing brightness after 100. This checks the two-operator algorithm, not Stack or Layer.
+- **179,200 stereo frames matched exactly** between the packaged Rayon tap and the original unbussed voice with LOOM's generated factory `rayon` preset (level 100, pan 64, sends discarded). [Four fresh strikes](../../packages/runtime/reference/rayon-compare.mjs): MIDI note/velocity 60/100, 42/80, 78/120 and 64/127. Brightness 58 → 97 at chunk 40, release at 200, silence by the end of 700 chunks. This includes the LP12, envelope, gain and slew, not the LOOM project mixer.
+- Both SLOOP taps retained the [step 2 result](#step-2-two-analog-parts) with a third Rayon note triggered. In [separate isolation tests](../../packages/runtime/test/runtime.test.mjs) all three parts sounded concurrently. Taps matched in reversed slot order, including live edits, pressure and replacement in both directions. The mix matched the sum rounded to float32 at each addition, not necessarily a bit-identical sum across orderings.
+- **Known difference:** Rayon has its own eight-voice pool. It immediately reuses a stolen slot rather than fading before starting the pending note. Pressure tests check isolation, not native allocation parity. Listen specifically for clicks. No wet patch comparison or listening verdict.
+
+### Cost on the test machine
+
+Two builds produced the same 16,325-byte WASM. A temporary build with linker symbol exports measured 21,282 bytes between `__global_base` (1,024) and `__data_end` (22,306); `__heap_base` was 87,856, including alignment and reserved stack. Linear memory is fixed at 1 MiB. These figures exclude compiled machine code and JS allocations.
+
+| wasm32 layout (temporary C `sizeof` probe)         |          Bytes |
+| -------------------------------------------------- | -------------: |
+| ANALOG voice / part (8 voices + 8 tails and track) |    300 / 5,268 |
+| Rayon voice / part (8 voices)                      |      120 / 968 |
+| One replaceable slot / all three slots             | 5,272 / 15,816 |
+| One stereo 64-frame tap / three taps plus mix      |    512 / 2,048 |
+
+The fixed union pays for the largest part in every slot, so each additional slot plus its tap would currently cost 5,784 bytes regardless of the selected preset. Selecting Rayon doesn't release the difference. Revisit this before putting a large self-contained engine such as PEAK in that union.
+
+**Timing smoke check, not a browser deadline test.** Apple M5 Max, macOS 26.6.2. Temporary Node driver, real [processor class](../../packages/runtime/assets/worklet.mjs) with stub port and preallocated stereo output. Timed whole `process()` calls with `performance.now()`, not message delivery or device scheduling. After 1,024 warmup calls, measured 8,192 × 128 frames at 44.1 kHz. Every 512 calls, play 60/64/67/71 on all parts at velocity 100, change both cutoffs and brightness to 96 at offset 64 and 45 at 128, release at 192 and let tails render. Mean 0.0128 ms, p99 0.0248 ms, maximum 0.0450 ms; none exceeded the 2.90 ms quantum. This measures one machine and workload, not worst-case load, UI contention or browser/device stability.

@@ -1,6 +1,6 @@
 # @plaything/runtime
 
-Private [runtime experiment](../../docs/runtime-plan.md), step 2. Two dry SLOOP ANALOG parts share one worklet, one WASM instance and one stereo mix. Not a public player, a Sound Lab option or a replacement for `@plaything/instrument`.
+Private [runtime experiment](../../docs/runtime-plan.md), step 3. Two dry SLOOP ANALOG parts and one LOOM Rayon part share one worklet, one WASM instance and one stereo mix. Not a public player, a Sound Lab option or a replacement for `@plaything/instrument`.
 
 ## Verify
 
@@ -9,35 +9,46 @@ From the repository root with Node 24 and the pinned pnpm:
 ```sh
 pnpm --filter @plaything/runtime test      # checked-in WASM; no compiler or firmware needed
 pnpm --filter @plaything/runtime wasm      # explicitly rebuild assets/runtime.wasm
-pnpm --filter @plaything/runtime compare   # build a temporary original-engine probe and compare
+pnpm --filter @plaything/runtime compare   # build temporary original-engine probes and compare
 ```
 
-The last two commands require the clean pinned SLOOP checkout and `emcc` on PATH. Neither runs during app builds. [Comparison results and limits](../../docs/research/integrated-runtime.md#step-2-two-analog-parts).
+The last two commands require clean pinned SLOOP and LOOM checkouts (including `vendor/fm1-loom/base`) and `emcc` on PATH. Comparison also needs Bash and Python 3 for LOOM's generated headers. Neither runs during app builds. [Comparison results and limits](../../docs/research/integrated-runtime.md#step-3-rayon-alongside-analog).
 
 ## Internal playback contract
 
-Load [assets/worklet.mjs](assets/worklet.mjs) with its relative `renderer.mjs` import intact. Register once per 44,100 Hz context. Construct `plaything-runtime` with zero inputs, one output, `outputChannelCount: [2]` and `processorOptions: { module }` containing the compiled `assets/runtime.wasm` module. **Route through a low monitor gain**: no limiter, track strip, returns, matching or other playback gain. The original mono generator writes equally to both channels here.
+Load [assets/worklet.mjs](assets/worklet.mjs) with its relative `renderer.mjs` import intact. Register once per 44,100 Hz context. Construct `plaything-runtime` with zero inputs, one output, `outputChannelCount: [2]` and `processorOptions: { module }` containing the compiled `assets/runtime.wasm` module. **Route through a low monitor gain**: no limiter, track strip, returns, matching or other playback gain. All three dry fixtures are centered mono sounds.
 
-Part 0 starts with `TRAP PLUCK`, part 1 with `WARM PAD`, both at generation 1. Example messages to the worklet port (or `Renderer.apply` offline):
+Part 0 starts with `TRAP PLUCK`, part 1 with `WARM PAD`, part 2 with `rayon`, all at generation 1. Example messages to the worklet port (or `Renderer.apply` offline):
 
 ```text
 { type: "on", part: 0, generation: 1, note: 60, velocity: 100 }
 { type: "on", part: 1, generation: 1, note: 60, velocity: 80 }
+{ type: "on", part: 2, generation: 1, note: 67, velocity: 100 }
 { type: "cutoff", part: 0, generation: 1, value: 90 }
+{ type: "brightness", part: 2, generation: 1, value: 97 }
 { type: "off", part: 0, generation: 1, note: 60 }
 { type: "replace", part: 0, generation: 1, preset: "WARM PAD" }
 ```
 
-- Use literal MIDI pitches 0–127, velocity 1–127, cutoff 0–127 and explicit note-off. Each part has one keyboard owner, eight voices and eight steal tails. The same pitch retriggers its voice, including during release. At capacity the oldest released voice goes first, then the oldest held voice; stolen voices fade over 96 frames.
-- Notes and cutoff accept an optional absolute `frame` since startup. Round up to a 64-frame block boundary, FIFO within each boundary. Late or untimed commands target the next unrendered block. No sample-accurate message arrival guarantee. One 128-frame callback advances the timeline twice, not once per part. Global `{ type: "tempo", bpm: 120 }` sets 40–240 BPM for both parts; neither recipe uses tempo sync.
-- Untimed `reset` restores the current preset, `retire` leaves an empty slot and `replace` loads either recipe. Each requires the current part and generation, advances that generation and cancels its queued commands. An invalid replacement changes nothing. No change can erase already-rendered samples in a partial block.
-- The worklet replies to lifecycle changes and failures with `{ status, part, generation, frame }` (next unrendered frame). Use the new generation when addressing a reused slot. Stale, invalid and retired commands are rejected. Each part has its own 128-entry queue. When full, notes and cutoff changes report `full`; a release instead resets just that part and reports `overflow-reset` so no pending note is left stuck.
-- The [offline comparison](reference/compare.mjs) calls `render(left, right, taps)` with caller-owned float buffers. Optional `taps` are two dry stereo pairs before summing. The mix uses 0.25 per part, even when solo. This leaves headroom but doesn't guarantee against clipping. No processed factory sound, mono modes, unison, glide or sequencing yet.
+- Use literal MIDI pitches 0–127, velocity 1–127, explicit note-off and native control values 0–127. ANALOG accepts `cutoff`, Rayon accepts `brightness`. The wrong control for a part reports `invalid`.
+- Each part has one keyboard owner and eight voices. ANALOG retriggers the same pitch in place and has eight extra steal tails with 96-frame fades. Rayon releases that pitch and starts a new voice. Both prefer older, released voices at capacity. **Rayon replaces a stolen voice immediately** instead of using LOOM's delayed start and steal fade; this may click under pressure.
+- Notes and live controls accept an optional absolute `frame` since startup. Round up to a 64-frame block boundary, FIFO within each boundary. Late or untimed commands target the next unrendered block. No sample-accurate message arrival guarantee. One 128-frame callback advances the timeline twice, not once per part. Global `{ type: "tempo", bpm: 120 }` sets 40–240 BPM for the shared clock; no current recipe uses tempo sync.
+- Untimed `reset` restores the current preset, `retire` leaves an empty slot and `replace` loads any of the three recipes, including across engines. Each requires the current part and generation, advances that generation and cancels its queued commands. An invalid replacement changes nothing. No change can erase already-rendered samples in a partial block.
+- The worklet replies to lifecycle changes and failures with `{ status, part, generation, frame }` (next unrendered frame). Use the new generation when addressing a reused slot. Stale, invalid and retired commands are rejected. Each part has its own 128-entry queue. When full, notes and control changes report `full`; a release instead resets just that part and reports `overflow-reset` so no pending note is left stuck.
+- The [offline comparison](reference/compare.mjs) calls `render(left, right, taps)` with caller-owned float buffers. Optional `taps` are three dry stereo pairs before summing. The mix uses 0.25 per part, even when solo. This leaves headroom but doesn't guarantee against clipping. No processed factory sound, mono modes, unison, glide or sequencing yet.
 
 ## Source and build record
 
 The native adaptation and resulting WASM use SLOOP 3 `74f5a832059032be4c7ca046991bbf6dbd070312`, **GPL-3.0-only**. Retain the [license](../../vendor/sloop3-fm1/LICENSE), original source notices and matching source, changes and build instructions with any distribution. This private workspace is not a standalone source distribution.
 
-- [native/runtime.c](native/runtime.c) includes [engine/sound.c](../../vendor/sloop3-fm1/engine/sound.c) for patch defaults/ranges, `seg_k`, `mix32` and `env_run`. The linker discards unused code. The runtime adapts the polyphonic note lifecycle, local stealing, block-rate sine LFO, envelope, velocity accent, filter modulation and gain from that file. Each part owns a `gb_track`, allocation age and bounded voices rather than a `gb_sound`, full registry or native mixer. The [TRAP PLUCK and WARM PAD rows](../../vendor/sloop3-fm1/app/preset_data.c#L19-L22) and [application rules](../../vendor/sloop3-fm1/app/presets.c#L40-L67) supply the fixed fixtures (gain 2.108 and 0.562 respectively, default trim 0 dB). Original sends are omitted. No generated preset bank or samples.
-- [build.sh](build.sh) compiles unmodified [va.c](../../vendor/sloop3-fm1/engine/va.c) and [common.c](../../vendor/sloop3-fm1/engine/common.c) with the vendor headers. It pins the checkout and lists all sources and flags. Both builds use the browser's `-O2 -std=c11 -ffp-contract=off -DSLOOP_BROWSER` math configuration, standalone reactor, 1 MiB fixed memory and no filesystem. Measured with Emscripten 7.0.5-git. Reserved memory is not a per-part cost.
+- [native/runtime.c](native/runtime.c) includes [engine/sound.c](../../vendor/sloop3-fm1/engine/sound.c) for patch defaults/ranges, `seg_k`, `mix32` and `env_run`. The linker discards unused code. The runtime adapts the polyphonic note lifecycle, local stealing, block-rate sine LFO, envelope, velocity accent, filter modulation and gain from that file. Each ANALOG part owns a `gb_track`, allocation age and bounded voices rather than a `gb_sound`, full registry or native mixer. The [TRAP PLUCK and WARM PAD rows](../../vendor/sloop3-fm1/app/preset_data.c#L19-L22) and [application rules](../../vendor/sloop3-fm1/app/presets.c#L40-L67) supply the fixed fixtures (gain 2.108 and 0.562 respectively, default trim 0 dB). Original sends are omitted. No generated preset bank or samples.
+- [build.sh](build.sh) compiles unmodified [va.c](../../vendor/sloop3-fm1/engine/va.c) and [common.c](../../vendor/sloop3-fm1/engine/common.c) with the vendor headers. It pins the checkout and lists all sources and flags. Both SLOOP compilations use the browser's `-O2 -std=c11 -ffp-contract=off -DSLOOP_BROWSER` math configuration, standalone reactor, 1 MiB fixed memory and no filesystem. Measured with Emscripten 7.0.5-git. Reserved memory is not a per-part cost.
 - [reference/probe.c](reference/probe.c) links the original engine, preset loader, bank and browser engine dependencies, including [Jacquard notices](../../vendor/sloop3-fm1/browser/LOOM-NOTICE.txt), **only** for comparison. It copies track 0 immediately after `snd_render_voices`, before calling `snd_mix` to advance the native block state. No processed output is compared. The reference WASM is temporary and never loaded by the worklet.
+
+### LOOM inputs
+
+[LOOM-8 `052be23`](../../vendor/fm1-loom/LICENSING.md) and [fm1-base `3d3fb89`](../../vendor/fm1-loom/base/LICENSING.md), Copyright (C) 2026 Charles Vestal. The extracted files retain [MPL-2.0](../../vendor/fm1-loom/LICENSE) coverage. Include matching modified source and notices when distributing the combined GPL-3.0-only build. [loom.sh](loom.sh) verifies both pins.
+
+- [rayon_fm.h](native/rayon_fm.h) adapts [the two-operator FM path](../../vendor/fm1-loom/app/dsp/synth.c#L607-L747), including phase stepping, polynomial sine, feedback, ratio mapping, velocity/key sensitivity, index fall and tine decay. [rayon.h](native/rayon.h) contains the owned state and no vendor includes. Only [rayon.c](native/rayon.c) is compiled with the base [fastmath.h](../../vendor/fm1-loom/base/include/fastmath.h), `-DPLAT_HOST -O2 -std=gnu11 -ffp-contract=off`.
+- The [factory recipe](../../vendor/fm1-loom/tools/presets/rayon.py#L19-L22) supplies bright/ratio/edge/tine 58/0/0/70, fall/floor/key scale 62/30/50, volume 87, amp 0/94/0/70 and key-tracked LP12. [Voice preparation](../../vendor/fm1-loom/app/dsp/synth.c#L5128-L5300) runs in 64-frame chunks. Amplitude and gain ramps use [16-frame steps](../../vendor/fm1-loom/app/dsp/synth.c#L5335-L5401). No active filter-envelope depth, LFO, modulation envelopes or inserts on this patch. The dry version omits the return send. No Stack, Layer or imported LOOM project runtime.
+- Only [the offline probe](reference/build-rayon.sh) includes the original synth and its other dependencies. It generates preset and wavetable headers in a temporary directory and uses empty sample metadata. [rayon-probe.c](reference/rayon-probe.c) compares the original and extracted generators at identical prepared inputs, then provides an unbussed dry reference using the decoded preset. [The driver](reference/rayon-compare.mjs) compares that reference against the actual packaged WASM.
