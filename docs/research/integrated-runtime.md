@@ -2,7 +2,7 @@
 
 [Research index](README.md) · [Implementation plan](../runtime-plan.md)
 
-**Source inspection at Plaything `409b74b`**, including the checked-out submodule pins below. No new build, prototype, timing measurement or listening test. The difficulty assessments are estimates, not measurements. This is about multiple instruments in **one `WebAssembly.Instance`**, not just one page, audio clock or compiled binary.
+**Source inspection at Plaything `409b74b`**, including the checked-out submodule pins below. The initial investigation involved no build, prototype, timing measurement or listening test. The [subsequent dry comparison](#step-1-dry-analog-comparison) is reported separately. The difficulty assessments are estimates, not measurements. This is about multiple instruments in **one `WebAssembly.Instance`**, not just one page, audio clock or compiled binary.
 
 **Finding:** the best first boundary is a playable instrument with its own mutable state and a stereo output. The three reference hosts rely on WASM isolation. Linking them together wouldn't make any one of them independently instantiable. Conversely, pulling out an oscillator doesn't preserve the sound of its preset.
 
@@ -61,3 +61,11 @@ Keep its allocator, stereo pan, audio-rate FM, modulation and FX together for th
 The [sequencer session](../../apps/sequencer/src/session.ts) edits a detached score or live instrument; it does not render or time each note. Preserve validation, inspectable data, atomic edits, audition, position observation and [gesture continuity](../decisions/013-preserve-sounding-gestures.md). [Command packing](../../packages/instrument/src/commands.ts), [asset loading](../../packages/instrument/src/audio.ts), [worklet staging](../../packages/instrument/assets/worklet.mjs) and the [native bar split](../../vendor/sloop3-fm1/browser/adapter.c#L192-L235) assume SLOOP. Reuse their behavioral tests, not their ABI by default. In particular, porting voices alone doesn't reproduce the native clock, pattern locks, queued replacement, ratchets or drum behavior.
 
 [Current modulation](../decisions/012-modulation-as-parameter-values.md) already accepts anonymous signal descriptions on five Jacquard targets. Equal descriptions can align to common clocks; editing one doesn't edit the other. Named shared sources, summed routes and dependency ordering are **new semantics**, not merely exposing a hidden feature.
+
+## Step 1: dry ANALOG comparison
+
+**Measured** on the [private runtime](../../packages/runtime/README.md) added against Plaything `7fa3d87`, SLOOP `74f5a83`, Emscripten 7.0.5-git and Node 24.21.0. Run `pnpm --filter @plaything/runtime compare` after the explicit WASM build. The [probe](../../packages/runtime/reference/probe.c) uses the original preset application, allocator, voice renderer and mixer. It takes both channels of the track-0 bus before the strip, with sends zeroed. The [experimental part](../../packages/runtime/native/runtime.c) uses the original VA callbacks and envelope helper but its own part state, note handling, block preparation and summing. Both WASMs use the browser math flags, no fast math.
+
+**82,368 stereo frames matched exactly** by numeric float comparison at 44.1 kHz, in 64-frame blocks. The [four runs](../../packages/runtime/reference/compare.mjs) start MIDI 60 at velocity 32, 110, 111 or 127. The latter three follow one silent block. Each includes a live cutoff change, overlap with 67, retrigger while held and during release, then release to silence. Velocities 110 and 111 straddle the native extra filter accent. SLOOP prepares the default envelope during initialization, then applies the preset; the first immediately triggered block and a note after a silent block therefore need different preparation. The runtime preserves that order.
+
+Two local rebuilds produced the same 10,987-byte WASM. A separate Node test exercised the worklet class with a stub port, not a live browser. No listening verdict, timing or marginal memory measurement. This checks one dry recipe and selected gestures, not the processed factory preset, overflow/stealing or independence of multiple parts.

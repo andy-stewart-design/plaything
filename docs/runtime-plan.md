@@ -4,7 +4,9 @@
 
 **First milestone:** play two independent SLOOP ANALOG sounds and a LOOM Rayon sound together through **one AudioWorklet processor, one `WebAssembly.Instance` and one stereo mix**. Change or replace one sound while another sustains. Hear the result in Sound Lab and compare each sound with its reference. A compiled module instantiated three times, three firmware singletons linked once, or three tracks on the existing SLOOP host would each miss part of the test.
 
-Build this experiment alongside `@plaything/instrument` in a new private `packages/runtime` (`@plaything/runtime`). Do not switch the sequencer or sound check, publish a new API, replace the lab's references or change the production firmware pins. No runtime package exists at this baseline. Production migration is a separate decision.
+Build this experiment alongside `@plaything/instrument` in a new private `packages/runtime` (`@plaything/runtime`). Do not switch the sequencer or sound check, publish a new API, replace the lab's references or change the production firmware pins. Production migration is a separate decision.
+
+**Progress:** [Step 1](../packages/runtime/README.md) passed the [dry comparison](research/integrated-runtime.md#step-1-dry-analog-comparison). Next: step 2, two independent ANALOG parts inside one instance. No Sound Lab integration yet.
 
 ## Why this order
 
@@ -18,10 +20,10 @@ See [extraction boundaries and source links](research/integrated-runtime.md#extr
 
 ### 1. Make one ANALOG sound playable
 
-- [ ] Create the private package with a small native host, an explicit reproducible WASM build, an internal worklet entry and a minimal offline driver for the **same** renderer. Use the pinned SLOOP sources, not the lab's compiled reactor or a sibling checkout. Record source paths, revisions, local changes, compiler flags, generated inputs and notices from the first import. Keep firmware compilation out of ordinary app builds.
-- [ ] Start with the [VA callbacks](../vendor/sloop3-fm1/engine/va.c), required common math/table initialization and a reduced engine lookup. Adapt only the needed [voice path](../vendor/sloop3-fm1/engine/sound.c#L449-L565). Give an instrument its patch, note ownership, age/seed, envelope and modulation state, bounded voice storage and reset. Preserve fresh starts versus retriggers. Don't import the singleton browser host, sequencer, drum bank, returns or master as prerequisites.
-- [ ] Use the applied recipe for `TRAP PLUCK`, including gain, filter envelope and trim, with sends disabled for a dry fixture. Keep played MIDI pitch explicit. Support note-on/off, velocity, release, one live cutoff edit and silence/reset. Clearly label any unsupported articulation or processing; don't substitute a similar default and call it a factory match.
-- [ ] Establish a like-for-like reference: a small offline probe of the pinned source at the track bus **after** `snd_render_voices`, **before** the strip, effects and limiter. Match initialization, gain, seed, pitches, event frames and cadence. Keep probe code outside the vendor checkout. Lab Raw still includes processing and isn't this reference.
+- [x] Create the private package with a small native host, an explicit reproducible WASM build, an internal worklet entry and a minimal offline driver for the **same** renderer. Use the pinned SLOOP sources, not the lab's compiled reactor or a sibling checkout. Record source paths, revisions, local changes, compiler flags, generated inputs and notices from the first import. Keep firmware compilation out of ordinary app builds.
+- [x] Start with the [VA callbacks](../vendor/sloop3-fm1/engine/va.c), required common math/table initialization and a reduced engine lookup. Adapt only the needed [voice path](../vendor/sloop3-fm1/engine/sound.c#L449-L565). Give an instrument its patch, note ownership, age/seed, envelope and modulation state, bounded voice storage and reset. Preserve fresh starts versus retriggers. Don't import the singleton browser host, sequencer, drum bank, returns or master as prerequisites.
+- [x] Use the applied recipe for `TRAP PLUCK`, including gain, filter envelope and trim, with sends disabled for a dry fixture. Keep played MIDI pitch explicit. Support note-on/off, velocity, release, one live cutoff edit and silence/reset. Clearly label any unsupported articulation or processing; don't substitute a similar default and call it a factory match.
+- [x] Establish a like-for-like reference: a small offline probe of the pinned source at the track bus **after** `snd_render_voices`, **before** the strip, effects and limiter. Match initialization, gain, seed, pitches, event frames and cadence. Keep probe code outside the vendor checkout. Lab Raw still includes processing and isn't this reference.
 
 **Pass:** a note and release produce finite stereo output, settle to silence, and a held cutoff edit doesn't restart the note. Compare the dry taps before monitor gain. Aim for identical output where the math is unchanged; find the first difference and explain any accepted deviation. Record the dry result separately from the eventual full-patch comparison.
 
