@@ -6,7 +6,7 @@
 
 Build this experiment alongside `@plaything/instrument` in a new private `packages/runtime` (`@plaything/runtime`). Do not switch the sequencer or sound check, publish a new API, replace the lab's references or change the production firmware pins. Production migration is a separate decision.
 
-**Progress:** [Step 1](../packages/runtime/README.md) passed the [dry comparison](research/integrated-runtime.md#step-1-dry-analog-comparison). Next: step 2, two independent ANALOG parts inside one instance. No Sound Lab integration yet.
+**Progress:** [Step 2](../packages/runtime/README.md) passed the [two-part isolation and dry comparisons](research/integrated-runtime.md#step-2-two-analog-parts). Next: step 3, LOOM Rayon alongside both ANALOG parts. No Sound Lab integration yet.
 
 ## Why this order
 
@@ -29,10 +29,10 @@ See [extraction boundaries and source links](research/integrated-runtime.md#extr
 
 ### 2. Prove two independent instruments inside one instance
 
-- [ ] Keep the initial boundary private: create a part from prepared patch data; address note, release, parameter edit and reset by part; render a frame interval into caller-owned L/R buffers; retire the part. Start with fixed slots, not a public plugin interface. Distinguish a reusable engine implementation, one playable part and the voices that part currently owns.
-- [ ] Render at 44.1 kHz. Advance one frame timeline **once per output interval**, not per part. For the initial 128-frame browser callback, run two 64-frame ANALOG blocks. Pass the same interval and tempo to every part. Apply ordered commands at a defined block boundary; document rounding and late-event policy. Don't promise sample-accurate worklet message arrival.
-- [ ] Add `WARM PAD` alongside `TRAP PLUCK`. Preserve its note velocity, noise and pulse-width LFO. Give each part a stereo tap and sum them with explicit gain and headroom, without adding a second limiter. No code loading, table building, memory growth or unbounded allocation in the render callback. Prepare and validate a replacement before switching it in. Stale events must not act on a reused slot; a full queue must not silently drop releases.
-- [ ] Render each part alone, then both on the same timeline. Compare the isolated taps, not the louder sum. Reverse processing order. Play the same pitch on both, release just one, change its cutoff, exhaust its local voice budget and reset/reload it while the other sustains. Check a fresh part starts clean and the other part's release still works.
+- [x] Keep the initial boundary private: create a part from prepared patch data; address note, release, parameter edit and reset by part; render a frame interval into caller-owned L/R buffers; retire the part. Start with fixed slots, not a public plugin interface. Distinguish a reusable engine implementation, one playable part and the voices that part currently owns.
+- [x] Render at 44.1 kHz. Advance one frame timeline **once per output interval**, not per part. For the initial 128-frame browser callback, run two 64-frame ANALOG blocks. Pass the same interval and tempo to every part. Apply ordered commands at a defined block boundary; document rounding and late-event policy. Don't promise sample-accurate worklet message arrival.
+- [x] Add `WARM PAD` alongside `TRAP PLUCK`. Preserve its note velocity, noise and pulse-width LFO. Give each part a stereo tap and sum them with explicit gain and headroom, without adding a second limiter. No code loading, table building, memory growth or unbounded allocation in the render callback. Prepare and validate a replacement before switching it in. Stale events must not act on a reused slot; a full queue must not silently drop releases.
+- [x] Render each part alone, then both on the same timeline. Compare the isolated taps, not the louder sum. Reverse processing order. Play the same pitch on both, release just one, change its cutoff, exhaust its local voice budget and reset/reload it while the other sustains. Check a fresh part starts clean and the other part's release still works.
 
 **Pass:** neither processing order nor another part's edits, random draws, steals or reset changes a deterministic isolated tap. The bus equals the expected stereo sum. Demonstrate independent patches and lifetimes, not merely separate parameter arrays. If this fails, fix state ownership before adding a second engine.
 

@@ -9,15 +9,17 @@ static int16_t fx[GB_FX_MEM];
 static int32_t discarded[GB_BLOCK * 2];
 static float output[GB_BLOCK * 2];
 
-void init(void)
+void init(int preset)
 {
     memset(fx, 0, sizeof fx);
     memset(&bus, 0, sizeof bus);
     memset(output, 0, sizeof output);
     gb_blocks = 0;
     snd_init(&sound, fx, 0);
+    if (preset < 0 || preset > 1) __builtin_trap();
+    const char *name = preset == 0 ? "TRAP PLUCK" : "WARM PAD";
     int i = 0;
-    while (i < gb_npresets && strcmp(gb_presets[i].name, "TRAP PLUCK") != 0) ++i;
+    while (i < gb_npresets && strcmp(gb_presets[i].name, name) != 0) ++i;
     if (i == gb_npresets) __builtin_trap();
     preset_apply(&sound, 0, i);
     sm_jump(&sound.trk[0].send_cho, 0);

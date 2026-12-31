@@ -7,7 +7,7 @@ import { Renderer } from "../assets/renderer.mjs";
 
 // Only the offline comparison needs the full pinned engine and emcc.
 function reference() {
-  const dir = mkdtempSync(join(tmpdir(), "plaything-trap-"));
+  const dir = mkdtempSync(join(tmpdir(), "plaything-reference-"));
   try {
     const file = join(dir, "probe.wasm");
     execFileSync("sh", ["build.sh", "--reference", file], {
@@ -23,56 +23,130 @@ function reference() {
 const module = new WebAssembly.Module(
   readFileSync(new URL("../assets/runtime.wasm", import.meta.url)),
 );
-const runtime = new Renderer(module);
-const probe = new Renderer(reference());
-const actual = [new Float32Array(64), new Float32Array(64)];
-const expected = [new Float32Array(64), new Float32Array(64)];
-let frames = 0;
+const referenceModule = reference();
+let total = 0;
 
-function apply(event) {
-  runtime.apply(event);
-  probe.apply(event);
-}
+function run(label, scenario) {
+  const runtime = new Renderer(module);
+  const probes = [0, 1].map((preset) => {
+    const { exports } = new WebAssembly.Instance(referenceModule);
+    exports._initialize();
+    exports.init(preset);
+    return exports;
+  });
+  const output = [new Float32Array(64), new Float32Array(64)];
+  const taps = Array.from({ length: 2 }, () => [
+    new Float32Array(64),
+    new Float32Array(64),
+  ]);
+  let frames = 0;
 
-function compare(blocks) {
-  for (let i = 0; i < blocks; ++i) {
-    runtime.render(...actual);
-    probe.render(...expected);
-    for (let n = 0; n < 64; ++n) {
-      for (let ch = 0; ch < 2; ++ch) {
-        const x = actual[ch][n];
-        const y = expected[ch][n];
-        if (x !== y || !Number.isFinite(x)) {
-          assert.fail(
-            `Frame ${frames + n}, channel ${ch}: runtime ${x}, SLOOP ${y}`,
-          );
+  function apply(part, event) {
+    assert.equal(runtime.apply({ ...event, part, generation: 1 }), "ok");
+    const probe = probes[part];
+    switch (event.type) {
+      case "on":
+        probe.note_on(event.note, event.velocity);
+        break;
+      case "off":
+        probe.note_off(event.note);
+        break;
+      case "cutoff":
+        probe.cutoff(event.value);
+        break;
+    }
+  }
+
+  function compare(blocks) {
+    for (let i = 0; i < blocks; ++i) {
+      runtime.render(...output, taps);
+      for (let part = 0; part < 2; ++part) {
+        const probe = probes[part];
+        const expected = new Float32Array(
+          probe.memory.buffer,
+          probe.render(),
+          128,
+        );
+        for (let n = 0; n < 64; ++n) {
+          for (let ch = 0; ch < 2; ++ch) {
+            const x = taps[part][ch][n];
+            const y = expected[2 * n + ch];
+            if (x !== y || !Number.isFinite(x)) {
+              assert.fail(
+                `${label}: part ${part}, frame ${frames + n}, channel ${ch}: runtime ${x}, SLOOP ${y}`,
+              );
+            }
+          }
         }
       }
+      frames += 64;
     }
-    frames += 64;
   }
+
+  scenario({ apply, compare, taps });
+  total += frames;
+  console.log(`${label}: ${frames} frames per part match the SLOOP dry buses.`);
 }
 
-// Compare both possible first ticks and the native filter-accent boundary.
+// Preserve the original 82,368-frame gesture sequence on each part.
 for (const velocity of [32, 110, 111, 127]) {
-  apply({ type: "reset" });
-  if (velocity !== 32) compare(1);
-  apply({ type: "on", note: 60, velocity });
-  compare(16);
-  assert.ok(expected[0].some((x) => x !== 0));
-  apply({ type: "cutoff", value: 87 });
-  compare(9);
-  apply({ type: "on", note: 67, velocity: 95 });
-  compare(12);
-  apply({ type: "on", note: 60, velocity: 100 });
-  compare(16);
-  apply({ type: "off", note: 67 });
-  apply({ type: "off", note: 60 });
-  compare(4);
-  apply({ type: "on", note: 60, velocity: 72 });
-  compare(8);
-  apply({ type: "off", note: 60 });
-  compare(256);
-  for (const channel of expected) assert.ok(channel.every((x) => x === 0));
+  run(`gesture velocity ${velocity}`, ({ apply, compare, taps }) => {
+    const both = (event) => {
+      apply(0, event);
+      apply(1, event);
+    };
+    if (velocity !== 32) compare(1);
+    both({ type: "on", note: 60, velocity });
+    compare(16);
+    for (const tap of taps) assert.ok(tap[0].some((x) => x !== 0));
+    both({ type: "cutoff", value: 87 });
+    compare(9);
+    both({ type: "on", note: 67, velocity: 95 });
+    compare(12);
+    both({ type: "on", note: 60, velocity: 100 });
+    compare(16);
+    both({ type: "off", note: 67 });
+    both({ type: "off", note: 60 });
+    compare(4);
+    both({ type: "on", note: 60, velocity: 72 });
+    compare(8);
+    both({ type: "off", note: 60 });
+    compare(256);
+  });
 }
-console.log(`TRAP PLUCK: ${frames} stereo frames match the SLOOP dry bus.`);
+
+run("polyphony, stealing and pad PWM", ({ apply, compare, taps }) => {
+  for (let note = 48; note < 56; ++note) {
+    for (const part of [0, 1]) apply(part, { type: "on", note, velocity: 90 });
+    compare(2);
+  }
+  // Fill both allocators, release one voice, then trigger steals and their fades.
+  for (const part of [0, 1]) apply(part, { type: "off", note: 50 });
+  compare(2);
+  for (const note of [60, 61, 62]) {
+    for (const part of [0, 1]) apply(part, { type: "on", note, velocity: 110 });
+    compare(4);
+  }
+  // Same-pitch retrigger and independent held edit while the pad LFO runs.
+  apply(0, { type: "on", note: 60, velocity: 70 });
+  apply(1, { type: "on", note: 60, velocity: 70 });
+  compare(16);
+  apply(0, { type: "cutoff", value: 31 });
+  compare(1024);
+  for (const part of [0, 1]) {
+    for (const note of [
+      ...Array.from({ length: 8 }, (_, i) => 48 + i),
+      60,
+      61,
+      62,
+    ]) {
+      apply(part, { type: "off", note });
+    }
+  }
+  // WARM PAD has a much longer release than TRAP PLUCK.
+  compare(4096);
+  for (const tap of taps) {
+    for (const channel of tap) assert.ok(channel.every((x) => x === 0));
+  }
+});
+console.log(`Total: ${total} frames compared per part.`);

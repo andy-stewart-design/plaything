@@ -12,11 +12,13 @@ fi
 case "$#" in
   0)
     out=assets/runtime.wasm
+    exports='["_load","_note_on","_note_off","_cutoff","_tap","_render"]'
     set -- native/runtime.c "$v/engine/va.c" "$v/engine/common.c"
     ;;
   2)
     [ "$1" = --reference ] || exit 2
     out=$2
+    exports='["_init","_note_on","_note_off","_cutoff","_render"]'
     set -- reference/probe.c "$v/app/presets.c" "$v/app/preset_data.c" "$v/browser/jacquard.c" "$v/browser/modulation.c"
     for f in sound fx master common va drum drumkits fm lofi pd wheel noise voice trio phys fm6 fm6_patches sample grain slice slice_scan trackfx texture engines; do
       set -- "$@" "$v/engine/$f.c"
@@ -27,5 +29,5 @@ esac
 emcc -O2 -std=c11 -ffp-contract=off -DSLOOP_BROWSER -I"$v" "$@" \
   -sSTANDALONE_WASM=1 --no-entry -sFILESYSTEM=0 -sSUPPORT_LONGJMP=0 \
   -sINITIAL_MEMORY=1048576 -sALLOW_MEMORY_GROWTH=0 \
-  -sEXPORTED_FUNCTIONS='["_init","_note_on","_note_off","_cutoff","_render"]' \
+  -sEXPORTED_FUNCTIONS="$exports" \
   -lm -o "$out"
