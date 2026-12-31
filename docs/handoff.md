@@ -1,6 +1,6 @@
 # Plaything handoff
 
-**First runtime milestone complete.** Andy reported no audible difference in [dry Runtime A/B](research/integrated-runtime.md#step-4-sound-lab-runtime-ab) on `runtime-poc` against `a57d920`. Next: listen to LOOM Knit `dusty pad` in Runtime A/B, solo a single note and sweep Width 100 → 0 → 100. Both dry channels matched the pinned reference in Node; no listening verdict yet. The [production change](decisions/015-plaything-native-runtime.md) is proposed, not adopted. Sound Lab remains Andy's live test bench and reference for all three engines.
+**First runtime milestone complete.** Andy reported no audible difference in [dry Runtime A/B](research/integrated-runtime.md#step-4-sound-lab-runtime-ab) on `runtime-poc` against `a57d920`. Andy liked the LOOM Knit `dusty pad` translation and noticed that Runtime A/B is quieter than the full engines. **Next: [complete SLOOP ANALOG](analog-plan.md)**, starting with the Raw reference and gain contract. The bank has 22 factory patches plus browser `INIT`. Full-chain work is planned, not implemented. The [production change](decisions/015-plaything-native-runtime.md) is proposed, not adopted. Sound Lab remains Andy's live test bench and reference for all three engines.
 
 ## Before touching the checkout
 

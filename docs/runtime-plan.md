@@ -8,6 +8,8 @@ Build this experiment alongside `@plaything/instrument` in a new private `packag
 
 **Progress:** First milestone complete. Andy reported no audible difference in the [dry Runtime A/B comparison](research/integrated-runtime.md#step-4-sound-lab-runtime-ab). LOOM Knit `dusty pad` is now selectable for stereo listening: solo one note and sweep Width 100 → 0 → 100. Production playback is unchanged.
 
+**Next milestone:** [Complete SLOOP ANALOG](analog-plan.md) in the private runtime, starting with `TRAP PLUCK` through the full native chain. Cover the 22 factory patches plus browser `INIT`, editable engine behavior and a shared rack. Keep the existing dry comparison. This takes priority over adding more engine families.
+
 ## Why this order
 
 - **ANALOG twice** tests the hardest ownership rule with a relatively small engine. Its phase, filter and noise history already live in voices. The surrounding envelope, seed, modulation and note lifecycle still need a home.
