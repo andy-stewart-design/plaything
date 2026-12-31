@@ -65,6 +65,34 @@ importers:
         specifier: ^8.4.3
         version: 8.4.4(@types/node@26.6.12)
 
+  apps/sound-lab:
+    dependencies:
+      '@plaything/instrument':
+        specifier: workspace:*
+        version: link:../../packages/instrument
+      '@solidjs/web':
+        specifier: ^2.0.5
+        version: 2.0.5(solid-js@2.0.5)
+      solid-js:
+        specifier: ^2.0.5
+        version: 2.0.5
+    devDependencies:
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../packages/typescript-config
+      '@solidjs/vite-plugin':
+        specifier: ^3.0.1
+        version: 3.0.1(@solidjs/web@2.0.5(solid-js@2.0.5))(solid-js@2.0.5)(vite@8.4.4(@types/node@26.6.12))
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vite:
+        specifier: ^8.4.4
+        version: 8.4.4(@types/node@26.6.12)
+
   packages/instrument:
     devDependencies:
       '@repo/typescript-config':

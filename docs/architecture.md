@@ -1,6 +1,6 @@
 # Plaything architecture
 
-Plaything is a programmable music environment for the browser. Today, two proof-of-concept apps use the instrument from TypeScript. The direction is code-first; the apps do not define instrument policy. SLOOP 3 renders the audio and keeps musical time. The open question is how to keep feeding that sequencer new music as a composition evolves.
+Plaything is a programmable music environment for the browser. The sequencer and sound check use the TypeScript instrument. Sound Lab hosts its renderer directly for comparisons. The direction is code-first; the apps do not define instrument policy. SLOOP 3 renders the audio and keeps musical time. The open question is how to keep feeding that sequencer new music as a composition evolves.
 
 ## Decision records
 
@@ -20,16 +20,20 @@ Plaything is a programmable music environment for the browser. Today, two proof-
 | [012 · Modulation as parameter values](decisions/012-modulation-as-parameter-values.md)      | Accepted | How can a parameter accept either a number or a signal?                         |
 | [013 · Preserve sounding gestures](decisions/013-preserve-sounding-gestures.md)              | Accepted | What should survive a live edit or a score swap?                                |
 | [014 · Track-owned drum chokes](decisions/014-track-owned-drum-chokes.md)                    | Proposed | Should changing a drum kit reset its choke relationships?                       |
+| [015 · Plaything-native runtime](decisions/015-plaything-native-runtime.md)                  | Proposed | What should be shared when multiple instruments play in one WASM instance?      |
 
 ## Research
 
 The [research index](research/README.md) separates source comparisons, measured experiments and open ideas. These are references, not implementation requirements.
 
+- **Runtime integration:** [state and extraction boundaries](research/integrated-runtime.md) and the [implementation plan](runtime-plan.md) for an isolated experiment. No change to production playback.
 - **Firmware choice:** [SLOOP 3 vs LOOM-8](research/sloop-vs-loom.md) and the [eight-track experiment](research/eight-track-experiment.md).
 - **Sound design:** [Loom synthesis engines](research/loom-synthesis-engines.md), the [Jacquard port](research/jacquard-experiment.md) and [modulation](research/modulation.md).
 - **Composition and performance:** [Loom effects and other features](research/loom-effects-and-features.md).
 
 ## What runs today
+
+[Sound Lab](../apps/sound-lab/README.md) uses two instances of a lab worklet on one audio clock. Each hosts the packaged SLOOP renderer or an isolated LOOM-8 or PEAK reference. The lab switches and trims the stereo outputs after instrument processing. These are [audition experiments](research/sound-lab.md), not additional playback systems in `@plaything/instrument`.
 
 ```text
 Main thread                                  Audio thread
@@ -44,6 +48,8 @@ An explicit Run in the sequencer’s JavaScript scratchpad prepares a fresh deta
 The return path is for observation. A playhead update tells the UI which steps the firmware has already reached. It is **not** a signal to schedule those steps. A one-step loop can repeat without a position change at all.
 
 ## Instrument and firmware
+
+The [instrument vision](instrument-vision.md) describes how choosing a preset, designing a sound and programming a performance should fit together. It distinguishes product goals from the capabilities below.
 
 The [instrument API](instrument-api.md) separates stable track slots from typed synth and drum handles. Callers edit settings with `get` and `set`, describe [modulation as plain values](decisions/012-modulation-as-parameter-values.md) and edit individual pitches or pads in fractional steps. `@plaything/instrument` exports [detached `Score`](../packages/instrument/README.md#detached-scores) and [live `Plaything`](../packages/instrument/README.md#live-playback). Only `Plaything.create()` opens the audio connection. The player sends changes in one worklet message per batch and flushes edits before live input or transport commands.
 

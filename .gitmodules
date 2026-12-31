@@ -1,3 +1,9 @@
 [submodule "vendor/sloop3-fm1"]
 	path = vendor/sloop3-fm1
 	url = https://github.com/andy-stewart-design/sloop3-fm1.git
+[submodule "vendor/fm1-loom"]
+	path = vendor/fm1-loom
+	url = https://github.com/andy-stewart-design/fm1-loom.git
+[submodule "vendor/peak-fm1"]
+	path = vendor/peak-fm1
+	url = https://github.com/andy-stewart-design/peak-fm1.git

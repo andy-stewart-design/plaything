@@ -1,82 +1,87 @@
 # Plaything handoff
 
-**Resume here:** Plaything uses one SLOOP 3 firmware and one instrument API. The [sound check](../apps/sound-check/README.md) and [sequencer](../apps/sequencer/README.md), including its scratchpad, are experiments, not product specifications. The direction is code-first; audition policy belongs to the caller.
+**Next: the [integrated runtime experiment](runtime-plan.md).** Read the [source investigation](research/integrated-runtime.md) first. No runtime code or new package yet. The [production change](decisions/015-plaything-native-runtime.md) is proposed, not adopted. Sound Lab remains Andy's live test bench and reference for all three engines.
 
-## First five minutes
+## Before touching the checkout
 
-Work in `/Users/andy/Documents/Development/plaything`, branch `sloop3`. The shell may start in the neighbouring `web-audio` project. Check both Git histories before touching anything:
+The runtime investigation used `sound-lab-2` at `409b74b` with the LOOM, SLOOP and PEAK control updates. Recheck before changing anything.
 
 ```sh
 cd /Users/andy/Documents/Development/plaything
 git status -sb -uall
-git log -3 --oneline
-git ls-tree HEAD vendor/sloop3-fm1
-git -C vendor/sloop3-fm1 status -sb -uall
-git -C vendor/sloop3-fm1 log -2 --oneline
+git log -4 --oneline
+git ls-tree HEAD vendor/
+git submodule status
+for d in vendor/*; do git -C "$d" status -sb -uall; done
 ```
 
-Check both working trees and the recorded gitlink before touching local work. A parent diff alone won’t show firmware edits. Don’t reset, clean or update the submodule over local work.
+- Andy handles staging, commits and pushes in GitHub Desktop. Don't do those unless asked. Don't reset, clean or update submodules over local changes. If changing a fork, Andy publishes it before updating the parent gitlink and matching assets.
+- Use Node 24 via `fnm exec --using=24` and the repo's pinned pnpm. **Ask before starting a dev or preview server.** Andy prefers to listen and test manually. Muted, serverless browser checks are fine.
+- Read [AGENTS.md](../AGENTS.md), the [research index](research/README.md), [instrument vision](instrument-vision.md) and [architecture and ADR index](architecture.md). Research is evidence; the vision is direction; accepted ADRs are decisions. Ask about material tradeoffs one at a time.
 
-Andy handles commits and pushes in GitHub Desktop. Commit and publish the firmware fork first, then include its new `vendor/sloop3-fm1` gitlink, matching generated assets, tests and docs in Plaything. Don't commit or push on Andy's behalf unless asked.
+## Current direction
 
-Read [AGENTS.md](../AGENTS.md), [architecture and ADR index](architecture.md), [instrument API](instrument-api.md) and [research index](research/README.md). See [ADR 009](decisions/009-sloop-3-migration.md) for the accepted firmware decision and [ADR 006](decisions/006-pattern-buffering.md) for score replacement. Research describes evidence, not requirements.
+- Keep browsing, A/B, live keyboard, touch and MIDI, fixed matching, annotations, native editing and variations. **Don't bring back sequencing, capture or a separate effects comparison workflow.** Andy plays the sounds himself.
+- Start the private runtime with a dry ANALOG part, then prove two independent copies in one WASM instance before bringing in LOOM Rayon. Keep the current instrument and Sound Lab references working. Don't build the entire modulation system or replace the sequencer first.
+- For listening, see the [native control audit and guides](research/sound-lab-controls.md). The persistent live effects rack for the monitored instrument remains future work. Preserve existing sound processing and bypasses. Sharing code doesn't require sharing state or moving an effect to a different point in the signal path. In Plaything, distinguish sound-owned processing, user-added track inserts and shared returns with individual sends. No production routing API is settled.
+- Treat the lab UI and audition wiring as disposable. Keep DSP, parameter metadata and native control paths usable independently of that UI. Follow the [production boundary](#production-boundary) below.
 
-## What's working
+## Reorient by playing it
 
-- **Firmware.** Eight freely assignable synth/kit slots, shared 32-voice pool, 14 synth engines including Loom's Jacquard, 172 synth sounds and 37 kits. Jacquard supports modulation on five targets. Track sends feed shared chorus, delay and reverb. The browser extensions live in the canonical fork under `vendor/sloop3-fm1`, not the hardware configuration.
-- **Instrument.** Import `Score` and `Plaything` from `@plaything/instrument`. `Score` is detached, editable data. Create the live player from a user gesture with `const thing = await Plaything.create({ monitorCpu: true })`; it owns the audio connection, audition, transport and meters. Dispose it on teardown.
-- **Replacement.** `thing.apply(score)` is immediate. `thing.apply(score, { quantize: "bar" })` copies the entire score and waits for the next global 4/4 bar while playing. Neither starts playback. While stopped, both are immediate. Observe `change` and `thing.queued`; the live model reflects the swap on audio-thread acknowledgement. Latest successful queue wins. Immediate apply cancels; Stop and Panic promote the pending score without restarting. Master and fill remain live-only.
-- **Sequencing gestures.** Both `Score` and `Plaything` have global and per-track swing, note and hit ratchets and accents, synth slides and 32 numeric step locks per track. See [ADR 013](decisions/013-preserve-sounding-gestures.md) and [the API](instrument-api.md). Locks follow the current nominal step, even on rests; motion continues underneath. Pending repetitions keep their launch grid. Slides require an actual sounding sequenced source, not a preceding event in the incoming pattern.
+See the [Sound Lab guide](../apps/sound-lab/README.md). On Andy's machine, `pnpm --filter sound-lab dev` is the manual start command. No compiler or firmware checkout is needed for ordinary app builds.
 
-Track numbers are **1–8**; steps are **0–127**. `track.instrument()` inspects. Passing `"synth"` or `"drums"` **assigns** that kind: idempotent for the same kind, destructive otherwise. Confirm conversions in the UI and reacquire stale handles. Notes and hits are additive by pitch, not chord replacement. Durations and nudges use fractional local steps. Parameter values are numbers or complete LFO/envelope descriptions. Preset and kit send defaults apply only where the track has no explicit override. See the [package README](../packages/instrument/README.md#live-playback) for examples.
+1. Start audio at low **Level**. The initial pair is LOOM Knit `dirty reese` and PEAK `REESE`. Drop two octaves, hold a key, and switch with **1** / **2**. Switching changes only what you hear. Loading a result replaces the monitored slot and replays held notes there; the other slot keeps sounding. **Esc** cuts both.
+2. Compare **Matched** with **Raw**. Raw keeps the current processing; it is **not dry**. Dirty Reese measured about 14.5 dB below PEAK Reese before matching. Fixed trims are +3.84 and −10.67 dB respectively. **Fine trim** adds a saved correction by ear. Level is independent. Don't flatten velocity or dynamics with automatic gain riding. See [calibration method and limits](../apps/sound-lab/CALIBRATION.md).
+3. Search `growl`. The lab now has **551 synth entries**: 158 SLOOP, 138 media-independent LOOM and 255 PEAK, including INIT entries. No kits or LOOM sample bank. Earlier 565-entry results included 14 SLOOP Jacquard adaptations. We removed those from **the lab catalog only**; original LOOM Jacquard is still here and the production port is unchanged.
 
-## Sequencer
+**Pitch finding:** LOOM's [recipe helper](../vendor/fm1-loom/tools/presets/lib.py#L106-L120) defaults bass patches to −2 octaves for the hardware keyboard. `growl` and `wobble` inherit it; the SLOOP port didn't. With MIDI 60 the Growl renders measured about 65.5 Hz vs 261.6 Hz. This wasn't random tuning or a lab input bug. Keep reference transposition visible in comparisons. Andy doesn't want a production preset silently transposing authored pitches; a suggested audition register is a separate idea.
 
-- The [sequencer](../apps/sequencer/README.md) edits eight assignable synth/kit slots and individual events. The Step editor shows duration, nudge, conditions, ratchets, accent, synth slide and locks (including on rests). Pad audition does not write events. Changing kind or clearing a track asks for confirmation, including for hidden data.
-- **Run** evaluates trusted, synchronous scratchpad text with `thing` bound to a fresh detached `Score`. It defaults to next-bar while playing and applies then starts playback while stopped. A failed evaluation leaves active and pending scores alone. `plaything.scratchpad` stores text only; opening it does not execute or rewrite it. Sequenced arp and strum are deferred.
+## Listening checks
 
-Keep UI in the apps (SolidJS and colocated CSS Modules for the sequencer). The framework-independent TypeScript API controls the instrument; it isn't an authoring DSL. More guest engines, effects, Fluid, MIDI and continuous generation can wait. Ask one material design question at a time.
+- LOOM Jacquard `vowel pad`: copy to B, hold a chord and change **Track LFO → amount** from +26 to 0 in B. Compare with **1** / **2**, restore the amount, then turn up rate. The LFO moves Scan. Try targeting a mod envelope at pitch with a small amount and loop on. See the [lab guide](../apps/sound-lab/README.md) for mode behavior and limits.
 
-## If a playback regression appears
+- SLOOP ANALOG `WOBBLE`: lower **LFO depths → Filter → cutoff** from 40 to 0 in B. Restore it, change the wave and try an insert. Changing voice mode or effective unison size cuts held notes. See the [SLOOP listening guide](research/sound-lab-controls.md#sloop-listening-guide) for other modulation examples.
+- Start low. Load LOOM Knit `dusty pad` into A, choose **Edit A** → **Copy to B**, hold a chord and reduce Width in B. Compare **1** / **2**, then change Voices (copies per note). Try bypassing Juno on `juno pad`. The [sound inventory](research/sound-inventory.md#first-sound-lab-session) has more listening cases.
+- PEAK: try **Jump to… → Voice matrix** on `INSECTARIUM`. Zero slot 1 then slot 2. In **Performance**, Animate 1 moves the filter and Animate 2 adds space on every factory patch. The shared tempo now reaches all three engines. To isolate processing, bypass chorus, delay and reverb while retaining bus distortion. Then try bypassing bus distortion and voice drive separately. Bypassed spatial processors pause; tails may resume. LOOM insert and return bypasses use zero mix; Tape also affects pitch. SLOOP bypasses zero individual sends, preserving the return tails.
+- Save a named variation, reset individual controls and all edits, then reload it after a refresh. Variations use separate browser storage; edits don't change annotations or the other slot. Matching still uses factory trims. Revisit variation calibration after listening.
+- The editor covers selected native controls, not every parameter or modulation. LOOM's LFO type selects a page of five dependent fields. Send the type before the whole new page; don't replay dependent overrides against a different type. Check whether enough of each sound is exposed. Do not replace the DSP for knob edits: send deltas, including factory values for removed overrides. A live reset doesn't rewind a voice or erase tails.
 
-- `packages/instrument/src/`: `track.ts`, `instrument.ts`, `pattern.ts` and `score.ts` own editing and snapshots. `commands.ts` translates to zero-based native slots and packed events. `live.ts` owns batching, awaited snapshots and active versions; `audio.ts` owns the Web Audio lifecycle. Playback generations reject stale playheads; score versions protect edits across delayed swap acknowledgements. They solve different races.
-- `vendor/sloop3-fm1/browser/worklet.mjs` owns the only DSP instance. It stages all eight patterns and recalculates the pending changes after live edits. `browser/adapter.c` and `seq/seq.c` split **sequencer advancement**, not PCM rendering, at the bar. The old tempo supplies the crossing block's increment; the new tempo applies to the next block. Audio remains 64-frame blocks at 44.1 kHz. Don't poll after rendering, use a JS timer or use native `seq_queue()` (it resets track origins).
-- A queued swap preserves elapsed phase and held-note deadlines on unchanged sounds, even across division changes. A seven-step sixteenth loop reaches zero-based step 2 at the first bar, not 0. Changing preset or kind cuts that slot's voices. Live and staged pattern installation now share gesture preservation. Staging still matters for ordering the complete swap at the crossing. Unchanged scores must not reload presets or reset motion.
-- Start with `packages/instrument/src/__tests__/gestures.test.ts`, `queue.test.ts`, `playback.test.ts` and `support/player.ts` for real packaged stereo comparisons and delayed replies. Fork tests live in `browser/test_swap.mjs`, `test_worklet.mjs` and `test_native.py`. Compare actual PCM, not only getters, commands or displayed playheads.
+## Code map
 
-## Build and verification
+Paths below are under [`apps/sound-lab/`](../apps/sound-lab/). The app uses Vite, Solid 2 and TypeScript.
 
-Use Node 24 through `fnm`. Checked-in assets let app work proceed without Emscripten. For firmware changes, edit the fork, not `packages/instrument/assets/`; regenerate through the parent scripts. See the [firmware workflow](../README.md#firmware).
+| Start here                                                                                                                                                           | Responsibility                                                                                                                                                                                                                                                                                                                                                                     |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [App.tsx](../apps/sound-lab/src/App.tsx), [Browser.tsx](../apps/sound-lab/src/Browser.tsx), [session.ts](../apps/sound-lab/src/session.ts)                           | UI, filtering, slot selection, shared held pitches and input ownership, gain, startup and teardown. [midi.ts](../apps/sound-lab/src/midi.ts) handles opt-in input, sustain and hotplug.                                                                                                                                                                                            |
+| [library.ts](../apps/sound-lab/src/library.ts)                                                                                                                       | Browser-local `sound-lab:library:v1`. Entries use `source:nativeId`, not display order or name. Preserve saved data, including unknown or hidden entries. Back up before changing storage or reassigning IDs.                                                                                                                                                                      |
+| [audio.ts](../apps/sound-lab/src/audio.ts), [reference.mjs](../apps/sound-lab/assets/reference.mjs)                                                                  | One 44.1 kHz context, two independent worklet nodes and post-render monitor gains. Compiled WASM modules go in `processorOptions` at construction. Sending modules through the live message port failed in Chromium. Send IDs and ordinary data instead. Both slots receive notes; don't promise sample-aligned attacks.                                                           |
+| [loom.c](../apps/sound-lab/native/loom.c), [peak.c](../apps/sound-lab/native/peak.c)                                                                                 | Lab-only reference hosts. Control metadata is read from initialized patches. Edits apply in place. The [PEAK patch](../apps/sound-lab/native/peak-patch.py) modifies temporary build copies only. LOOM renders **256 frames** and delivers two 128-frame halves; rendering at 128 changes return timing. PEAK runs its full eight-voice configuration serially with arp latch off. |
+| [Editor.tsx](../apps/sound-lab/src/Editor.tsx), [patch.ts](../apps/sound-lab/src/patch.ts), [controls.mjs](../apps/sound-lab/scripts/controls.mjs)                   | Slot editing, versioned variations and control generation. Regenerate `assets/controls.json` via `pnpm --filter sound-lab controls` after a host, bank or control change. Bump the revision before incompatible changes.                                                                                                                                                           |
+| [catalog.mjs](../apps/sound-lab/scripts/catalog.mjs), [calibrate.mjs](../apps/sound-lab/scripts/calibrate.mjs), [offline.mjs](../apps/sound-lab/scripts/offline.mjs) | Generate `assets/catalog.json` from native loaders and the packaged factory bank, then `assets/trims.json` from actual worklet renders. Edit generators, not generated tables. Normal builds consume checked-in assets.                                                                                                                                                            |
+
+PEAK variation IDs 0–61 keep their original meanings. Further patch controls use 64 + the pinned parameter index, performance inputs and master tuning start at 320. The [generator](../apps/sound-lab/scripts/peak-controls.mjs) uses the native parameter keys and expanded patch. The shared controls table stores a base per layout plus position/value pairs; this is separate from user variations, which still store control IDs. To rebuild PEAK alone use `bash apps/sound-lab/native/build-peak.sh`.
+
+The lab uses SLOOP's packaged `Renderer` with a [lab-only WASM adapter](../apps/sound-lab/native/sloop.c) and gain **after** the limiter. Rebuild just that asset with `python3 apps/sound-lab/native/build-sloop.py` from the root. The [SLOOP editor](../apps/sound-lab/assets/sloop-edit.mjs) retains IDs 0–21, uses the existing voice command and writes additional native controls outside the sequencer parameter storage (which ends at TRIM). No production API change. For reference changes follow [rebuild and native comparison instructions](../apps/sound-lab/README.md#verify-and-rebuild). Pinned inputs: SLOOP `74f5a83`, [LOOM `052be23`](research/loom.md) with base `3d3fb89`, [PEAK `044211b`](research/peak.md) with base `6701f09`. The base headers aren't interchangeable. Keep source, notices and asset provenance together; the lab build alone isn't a source distribution.
+
+## Production boundary
+
+The SLOOP 3 migration is complete. `@plaything/instrument` exports detached `Score` and live `Plaything`. The [sequencer](../apps/sequencer/README.md) and [sound check](../apps/sound-check/README.md) exercise that API; all three apps are experiments, not specifications. See the [TypeScript reference](typescript-api.md), [instrument semantics](instrument-api.md) and [firmware workflow](../README.md#firmware) rather than inferring behaviour from a UI.
+
+- **Standardise how you interact with a synthesizer, not how the synthesizer works.** Keep the imperative TypeScript API central. Applications own audition policy; firmware owns timing, DSP and playback mechanics.
+- [ADR 010](decisions/010-extensible-synthesis-engines.md) specifies one integrated production playback system. Independent reference modules are for auditioning. No engine shortlist, stereo voice contract or new production effects architecture has been agreed. Preserve factory sounds until evidence supports a deliberate change.
+- The preferred direction is one reusable effects library, shared instances by default and local processing where it matters. Distinguish intrinsic sound processing, user-added track inserts and composition-wide returns. Existing [track send overrides](instrument-api.md#track-send-overrides) survive preset changes. The rest is design direction, not an implemented feature.
+
+## Verification before handing back
 
 ```sh
-# Firmware changes only; build requires Emscripten. Test checks asset freshness.
-fnm exec --using=24 pnpm firmware:build
-fnm exec --using=24 pnpm firmware:sync
-fnm exec --using=24 pnpm firmware:test
-fnm exec --using=24 pnpm exec prettier --check --ignore-path /dev/null vendor/sloop3-fm1/browser/{worklet.mjs,test_worklet.mjs,test_swap.mjs,README.md}
-
-# Sequencer (no server)
-fnm exec --using=24 pnpm --filter sequencer exec node --test test/scratchpad.test.ts
-fnm exec --using=24 pnpm --filter sequencer check
-fnm exec --using=24 pnpm --filter sequencer lint
-fnm exec --using=24 pnpm --filter sequencer build
-
-# Package and workspace
-fnm exec --using=24 pnpm --filter @plaything/instrument test
-# Use scoped Prettier for files changed in your slice.
+fnm exec --using=24 pnpm --filter sound-lab test
 fnm exec --using=24 pnpm check
 fnm exec --using=24 pnpm lint
 fnm exec --using=24 pnpm build
+# Run Prettier --check on the files you changed.
 git diff --check
-git -C vendor/sloop3-fm1 diff --check
 ```
 
-Retirement verification against Plaything `3218130` with firmware `74f5a83`: 106 instrument and four scratchpad tests, 809 native/WASM comparisons (zero PCM difference) and 55 worklet/swap tests passed. The packaged assets were byte-identical. `sketches/001.js` followed by a queued Jacquard change matched the prior API across 352,800 stereo frames (44.1 kHz). Both apps built in a clean workspace without the submodule. Muted Chromium 153 checks covered saved text, explicit Run, queue promotion, controls, failure and retry. No listening test.
+Keep verification proportional. Run the relevant existing checks; avoid building extensive automated audition or browser test infrastructure. For a control change, give Andy a short manual comparison: name a preset, change one setting in B while holding a key, switch with **1** / **2**, and reset. For DSP changes, check native and WASM agreement where relevant. For instrument or sequencer changes see the [workspace verification commands](../README.md#verification).
 
-Step 4b verification on Plaything `5558e4a` plus the sequencer migration, with firmware `e6e6931`: three detached scratchpad tests and 102 package tests passed under Node 24. Separate muted Chromium 153 smoke checks exercised the production bundle with intercepted assets and the built worklet loaded via a blob URL. They covered saved and blocked storage, explicit Run, failed Run with a queue, a kind change on the downbeat, Immediate, Stop, Panic during startup, Fill, Reset, recovery from load and worklet errors, per-pitch editing, rest locks, step 128 and independent kits. That run did not include manual listening or cross-browser verification.
-
-Step 3.5 verification: **102 package tests, 804 native/WASM comparisons with zero PCM difference, 36 combined swap/worklet tests**, native gesture and Jacquard tests and workspace checks passed. Timing coverage includes every integer tempo from 40–240 BPM and all 100 division transitions. These compare the browser fork's native and WASM builds, not the hardware.
-
-At Step 3, a short Chromium 147 production-bundle check exercised four successive swaps on eight tracks, reaching 32 voices with no reported render overruns. That's a smoke test, not a device performance guarantee or sample-accuracy claim.
-
-**Don't start dev or preview servers without asking.** Andy prefers to do manual testing. Prior automated browser checks used intercepted production assets without a server. Don't depend on neighbouring projects: `../sloop3-fm1` is read-only and `../sloop3-poc` is a paused standalone experiment with its own API. Preserve its `compare.local/` listening comparisons and backups. Keep source attribution, licenses and sample notices with firmware assets.
+Watch for Solid 2 startup writes: initialize signals from storage instead of calling setters during component creation. Past browser checks were muted and MIDI was simulated; don't infer listening quality or physical MIDI validation from them.

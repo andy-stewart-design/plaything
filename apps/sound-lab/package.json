@@ -1,0 +1,30 @@
+{
+  "name": "sound-lab",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "check": "tsc -b",
+    "lint": "oxlint --deny-warnings -A react/jsx-key src assets/*.mjs scripts test vite.config.ts",
+    "test": "node --test test/*.test.mjs",
+    "calibrate": "node scripts/calibrate.mjs",
+    "catalog": "node scripts/catalog.mjs",
+    "controls": "node scripts/controls.mjs && prettier --write assets/controls.json",
+    "references:build": "cd ../.. && python3 apps/sound-lab/native/build-sloop.py && bash apps/sound-lab/native/build-loom.sh && bash apps/sound-lab/native/build-peak.sh"
+  },
+  "dependencies": {
+    "@plaything/instrument": "workspace:*",
+    "@solidjs/web": "^2.0.5",
+    "solid-js": "^2.0.5"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "@solidjs/vite-plugin": "^3.0.1",
+    "@types/node": "^26.6.12",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.4"
+  }
+}

@@ -2,6 +2,8 @@
 
 [Research](README.md) · [Firmware comparison](sloop-vs-loom.md) · [Engine decision](../decisions/010-extensible-synthesis-engines.md)
 
+For the newer `052be23` bank and the isolated stereo render test, see [LOOM-8: what makes a sound worth keeping?](loom.md). This earlier study uses `1e1f17d`.
+
 **Only Jacquard has been ported.** The other estimates describe integration work inferred from source, not measured schedules. They assume the browser target, representative presets and no hardware UI, card streaming or user sample manager.
 
 ## Where the engines fit

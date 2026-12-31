@@ -1,0 +1,347 @@
+import { createMemo, createSignal, onCleanup, createEffect } from "solid-js";
+import { startAudio, type Pair, type Slot } from "./audio";
+import { sounds, type Sound } from "./catalog";
+import { connectMidi } from "./midi";
+import {
+  change,
+  controls,
+  readVariations,
+  saveVariation,
+  deleteVariation,
+  type Patch,
+  type Control,
+  type Variation,
+} from "./patch";
+import {
+  collectionNames,
+  emptyLibrary,
+  entry,
+  readLibrary,
+  saveLibrary,
+  updateEntry,
+  type Entry,
+} from "./library";
+import trims from "../assets/trims.json" with { type: "json" };
+
+const measured: Record<string, number> = trims;
+const initial = (key: string) => sounds.find((sound) => sound.key === key)!;
+
+function loadLibrary() {
+  try {
+    return { library: readLibrary(), error: "" };
+  } catch (reason) {
+    return { library: emptyLibrary(), error: String(reason) };
+  }
+}
+
+function loadVariations() {
+  try {
+    return { ...readVariations(localStorage), error: "" };
+  } catch (reason) {
+    return { items: [] as Variation[], skipped: 0, error: String(reason) };
+  }
+}
+
+function loadBpm() {
+  try {
+    const raw = localStorage.getItem("sound-lab:bpm:v1");
+    const value = raw === null ? NaN : Number(raw);
+    return Number.isInteger(value) && value >= 40 && value <= 240 ? value : 120;
+  } catch {
+    return 120;
+  }
+}
+
+export function createSession() {
+  const [pair, setPair] = createSignal<Pair>([
+    { sound: initial("loom:35"), edits: {} },
+    { sound: initial("peak:118"), edits: {} },
+  ]);
+  const [slot, setSlot] = createSignal<Slot>(0);
+  const patch = () => pair()[slot()];
+  const current = createMemo(() => patch().sound);
+  const parameters = createMemo(() => controls(current(), patch().edits));
+  const [variations, setVariations] = createSignal(loadVariations());
+  // Override keys are integer control IDs, so JSON always orders them numerically.
+  const signature = (p: Patch) => p.sound.key + ":" + JSON.stringify(p.edits);
+  const savedPatches = createMemo(
+    () => new Map(variations().items.map((v) => [signature(v), v])),
+  );
+  const variation = (p: Patch) => savedPatches().get(signature(p));
+  function save(name: string) {
+    try {
+      saveVariation(localStorage, patch(), name);
+      setVariations(loadVariations());
+      return true;
+    } catch (reason) {
+      setVariations({ ...variations(), error: String(reason) });
+      return false;
+    }
+  }
+  function remove(name: string) {
+    if (!window.confirm(`Delete “${name}” from this browser?`)) return;
+    try {
+      deleteVariation(localStorage, name);
+      setVariations(loadVariations());
+    } catch (reason) {
+      setVariations({ ...variations(), error: String(reason) });
+    }
+  }
+  const [state, setState] = createSignal<"off" | "starting" | "live">("off");
+  const [error, setError] = createSignal("");
+  const [bpm, setBpmValue] = createSignal(loadBpm());
+  function setBpm(value: number) {
+    if (!Number.isInteger(value) || value < 40 || value > 240) return;
+    setBpmValue(value);
+    player?.tempo(value);
+    try {
+      localStorage.setItem("sound-lab:bpm:v1", String(value));
+    } catch {
+      /* Storage is optional. */
+    }
+  }
+  const [volume, setVolume] = createSignal(50);
+  const [matching, setMatching] = createSignal(true);
+  const [velocity, setVelocity] = createSignal(100);
+  const [octave, setOctave] = createSignal(4);
+  const [active, setActive] = createSignal<number[]>([]);
+  const base = () => (octave() + 1) * 12;
+  const live = () => state() === "live";
+  const starting = () => state() === "starting";
+  let player: Awaited<ReturnType<typeof startAudio>> | undefined;
+  let request: AbortController | undefined;
+
+  const saved = loadLibrary();
+  const [saveError, setSaveError] = createSignal(saved.error);
+  const [library, setLibrary] = createSignal(saved.library);
+  const collections = createMemo(() => collectionNames(library()));
+  const details = createMemo(() => entry(library(), current().key));
+  function update(key: string, patch: Partial<Entry>) {
+    const next = updateEntry(library(), key, patch);
+    setLibrary(next);
+    try {
+      saveLibrary(next);
+      setSaveError("");
+    } catch (reason) {
+      setSaveError(String(reason));
+    }
+  }
+  const favorite = (key: string) =>
+    update(key, { favorite: !library()[key]?.favorite });
+  const trim = (sound: Sound) =>
+    (measured[sound.key] ?? 0) + (library()[sound.key]?.trim ?? 0);
+  const gain = createMemo(
+    () => (volume() / 100) * (matching() ? 10 ** (trim(current()) / 20) : 1),
+  );
+  createEffect(
+    () => (live() ? { slot: slot(), level: gain(), sound: current() } : null),
+    (mix) => {
+      if (mix) player?.monitor(mix.slot, mix.level);
+    },
+  );
+
+  // Different inputs may own the same pitch. Keep the original attack and
+  // release the pitch only when its last owner lets go.
+  const held = new Map<string, number[]>();
+  const sounding = new Map<number, number>();
+  function attack(id: string, notes: number[], strength: number) {
+    if (!player || held.has(id)) return;
+    held.set(id, notes);
+    for (const note of notes) {
+      if (sounding.has(note)) continue;
+      player.note(note, strength);
+      sounding.set(note, strength);
+    }
+    setActive([...sounding.keys()]);
+  }
+  function press(id: string, intervals: number[]) {
+    attack(
+      id,
+      intervals.map((n) => base() + n),
+      velocity(),
+    );
+  }
+  function release(id: string) {
+    const notes = held.get(id);
+    if (!notes) return;
+    held.delete(id);
+    for (const note of notes) {
+      if ([...held.values()].some((pitches) => pitches.includes(note)))
+        continue;
+      sounding.delete(note);
+      player?.note(note, 0);
+    }
+    setActive([...sounding.keys()]);
+  }
+  function releaseAll() {
+    for (const id of held.keys()) release(id);
+  }
+  function apply(target: Slot, next: Patch) {
+    if (starting()) return;
+    const before = pair()[target];
+    const updated: Pair = [...pair()];
+    updated[target] = next;
+    setPair(updated);
+    if (before.sound === next.sound) player?.edit(target, before, next);
+    else player?.replace(target, next, sounding);
+  }
+  function load(next: Patch, target = slot()) {
+    if (starting()) return;
+    const before = pair()[target];
+    if (
+      Object.keys(before.edits).length &&
+      !variation(before) &&
+      !window.confirm(`Discard unsaved edits in ${target === 0 ? "A" : "B"}?`)
+    )
+      return;
+    apply(target, next);
+    setSlot(target);
+  }
+  function select(sound: Sound) {
+    if (sound !== current() || Object.keys(patch().edits).length)
+      load({ sound, edits: {} });
+  }
+  function edit(control: Control, value: number) {
+    apply(slot(), change(patch(), control, value));
+  }
+  const reset = () => apply(slot(), { sound: current(), edits: {} });
+  const copy = () => load(patch(), slot() === 0 ? 1 : 0);
+  function clear() {
+    held.clear();
+    sounding.clear();
+    setActive([]);
+  }
+  function panic() {
+    clear();
+    if (!player) return;
+    player.replace(0, pair()[0], sounding);
+    player.replace(1, pair()[1], sounding);
+    player.monitor(slot(), gain());
+  }
+  function stop() {
+    request?.abort();
+    request = undefined;
+    clear();
+    midi?.close();
+    midi = undefined;
+    setMidiState("off");
+    player?.close();
+    player = undefined;
+    setState("off");
+  }
+  async function toggle() {
+    if (request) return stop();
+    request = new AbortController();
+    const { signal } = request;
+    setState("starting");
+    setError("");
+    function failed(reason: unknown) {
+      if (signal.aborted) return;
+      stop();
+      setError(reason instanceof Error ? reason.message : String(reason));
+    }
+    const timeout = window.setTimeout(
+      () => failed(new Error("Audio startup timed out")),
+      10000,
+    );
+    signal.addEventListener("abort", () => clearTimeout(timeout), {
+      once: true,
+    });
+    try {
+      const audio = await startAudio(pair(), bpm(), failed, signal);
+      clearTimeout(timeout);
+      if (signal.aborted) return audio.close();
+      player = audio;
+      player.tempo(bpm());
+      setState("live");
+    } catch (reason) {
+      failed(reason);
+    }
+  }
+
+  const [midiNames, setMidiNames] = createSignal<string[]>([]);
+  const [midiState, setMidiState] = createSignal<"off" | "waiting" | "on">(
+    "off",
+  );
+  const [midiError, setMidiError] = createSignal("");
+  let midi: Awaited<ReturnType<typeof connectMidi>> | undefined;
+
+  async function toggleMidi() {
+    if (!request || !player) return;
+    const { signal } = request;
+    if (midi) {
+      midi.close();
+      midi = undefined;
+      setMidiState("off");
+      return;
+    }
+    setMidiError("");
+    setMidiState("waiting");
+    try {
+      const connection = await connectMidi(
+        (id, pitch, v) => attack(id, [pitch], v),
+        release,
+        (names) => {
+          if (!signal.aborted) setMidiNames(names);
+        },
+      );
+      if (signal.aborted) return connection.close();
+      midi = connection;
+      setMidiState("on");
+    } catch (reason) {
+      if (signal.aborted) return;
+      setMidiState("off");
+      setMidiError(reason instanceof Error ? reason.message : String(reason));
+    }
+  }
+  onCleanup(stop);
+  return {
+    pair,
+    slot,
+    setSlot,
+    current,
+    patch,
+    parameters,
+    edit,
+    reset,
+    copy,
+    save,
+    load,
+    remove,
+    variations,
+    variation,
+    select,
+    live,
+    starting,
+    error,
+    toggle,
+    panic,
+    bpm,
+    setBpm,
+    volume,
+    setVolume,
+    velocity,
+    setVelocity,
+    octave,
+    setOctave,
+    active,
+    base,
+    press,
+    release,
+    releaseAll,
+    matching,
+    setMatching,
+    trim,
+    details,
+    library,
+    collections,
+    update,
+    favorite,
+    saveError,
+    toggleMidi,
+    midiState,
+    midiNames,
+    midiError,
+  };
+}
+export type Session = ReturnType<typeof createSession>;
