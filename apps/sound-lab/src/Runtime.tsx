@@ -9,26 +9,33 @@ export function RuntimeParts({ session: s }: { session: Session }) {
       <div class="row">
         <button
           disabled={s.live() || s.starting()}
-          aria-pressed={s.fullMode() ? "false" : "true"}
-          onClick={() => s.setFullMode(false)}
+          aria-pressed={s.comparisonMode() === "parts" ? "true" : "false"}
+          onClick={() => s.setComparisonMode("parts")}
         >
-          Dry
+          Dry · three parts
         </button>
         <button
           disabled={s.live() || s.starting()}
-          aria-pressed={s.fullMode() ? "true" : "false"}
-          onClick={() => s.setFullMode(true)}
+          aria-pressed={s.comparisonMode() === "analog-dry" ? "true" : "false"}
+          onClick={() => s.setComparisonMode("analog-dry")}
+        >
+          Dry · one part
+        </button>
+        <button
+          disabled={s.live() || s.starting()}
+          aria-pressed={s.comparisonMode() === "full" ? "true" : "false"}
+          onClick={() => s.setComparisonMode("full")}
         >
           Full · one part
         </button>
       </div>
-      {s.fullMode() ? (
+      {s.comparisonMode() !== "parts" ? (
         <div class="runtime-part">
           <label>
             Preset{" "}
             <select
-              aria-label="Full preset"
-              disabled={s.live() || s.starting()}
+              aria-label="One-part preset"
+              disabled={s.starting()}
               value={s.fullPreset().id}
               onChange={(e) => {
                 s.setFullPreset(Number(e.currentTarget.value));
@@ -40,27 +47,31 @@ export function RuntimeParts({ session: s }: { session: Session }) {
               ))}
             </select>
           </label>
-          <label>
-            Linked delay send <output>{s.fullDelay()}</output>
-            <input
-              type="range"
-              min="0"
-              max="127"
-              disabled={s.starting()}
-              value={s.fullDelay()}
-              onInput={(e) => s.setFullDelay(e.currentTarget.valueAsNumber)}
-            />
-          </label>
-          <button
-            class="plain"
-            disabled={s.starting()}
-            onClick={() => s.resetFullDelay()}
-          >
-            Reset send
-          </button>
+          {s.comparisonMode() === "full" && (
+            <>
+              <label>
+                Linked delay send <output>{s.fullDelay()}</output>
+                <input
+                  type="range"
+                  min="0"
+                  max="127"
+                  disabled={s.starting()}
+                  value={s.fullDelay()}
+                  onInput={(e) => s.setFullDelay(e.currentTarget.valueAsNumber)}
+                />
+              </label>
+              <button
+                class="plain"
+                disabled={s.starting()}
+                onClick={() => s.resetFullDelay()}
+              >
+                Reset send
+              </button>
+            </>
+          )}
           <p>
-            Stop audio to change the preset or comparison. Starting creates a
-            fresh comparison; held notes are not replayed. Escape stops audio.
+            Selecting a preset resets A and B, replays held notes, and cuts old
+            tails. Stop audio to switch comparison graphs. Escape stops audio.
           </p>
         </div>
       ) : (
@@ -156,9 +167,34 @@ export function RuntimeMonitor({ session: s }: { session: Session }) {
   return (
     <section aria-label="Runtime comparison">
       <div class="row">
-        <h2>{s.fullMode() ? "Full comparison" : "Dry comparison"}</h2>
-        <small>{s.fullMode() ? "One part · raw" : heard()}</small>
+        <h2>
+          {s.comparisonMode() === "full" ? "Full comparison" : "Dry comparison"}
+        </h2>
+        <small>
+          {s.comparisonMode() === "full"
+            ? `One part · ${s.fullMatching() ? "matched" : "raw"}`
+            : s.comparisonMode() === "analog-dry"
+              ? "One part · raw tap · 0.25 headroom"
+              : heard()}
+        </small>
       </div>
+      {s.comparisonMode() === "full" && (
+        <div class="row">
+          <button
+            aria-pressed={s.fullMatching() ? "false" : "true"}
+            onClick={() => s.setFullMatching(false)}
+          >
+            Raw
+          </button>
+          <button
+            aria-pressed={s.fullMatching() ? "true" : "false"}
+            onClick={() => s.setFullMatching(true)}
+          >
+            Matched
+          </button>
+          {s.fullMatching() && <small>Trim {s.fullTrim().toFixed(1)} dB</small>}
+        </div>
+      )}
       <div class="slots">
         {([0, 1] as const).map((i) => (
           <button
@@ -170,15 +206,15 @@ export function RuntimeMonitor({ session: s }: { session: Session }) {
             <strong>
               {i
                 ? "Plaything runtime"
-                : s.fullMode()
+                : s.comparisonMode() !== "parts"
                   ? "Original SLOOP"
                   : "Original engines"}
             </strong>
             <small>
-              {s.fullMode()
+              {s.comparisonMode() !== "parts"
                 ? i
-                  ? "Full runtime"
-                  : "Full reference"
+                  ? "One-part runtime"
+                  : "One-part reference"
                 : i
                   ? "One shared WASM instance"
                   : "One reference per part"}
@@ -187,9 +223,11 @@ export function RuntimeMonitor({ session: s }: { session: Session }) {
         ))}
       </div>
       <p>
-        {s.fullMode()
-          ? "Hold a chord and switch with 1 / 2. Linked controls affect both sides. Raw monitor gain, no loudness matching."
-          : "Hold a chord and switch with 1 / 2. Edits affect both sides. Same gain, no track effects, returns, limiter or loudness matching."}
+        {s.comparisonMode() === "full"
+          ? "Hold a chord and switch with 1 / 2. Linked controls affect both sides. Matching applies the same preset trim to both sides."
+          : s.comparisonMode() === "analog-dry"
+            ? "Hold a chord and switch with 1 / 2. Dry raw taps use 0.25 headroom, no loudness matching."
+            : "Hold a chord and switch with 1 / 2. Edits affect both sides. Same gain, no track effects, returns, limiter or loudness matching."}
       </p>
     </section>
   );

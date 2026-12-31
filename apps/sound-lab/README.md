@@ -25,7 +25,7 @@ The lab-wide **Tempo** sets synced rates for all three engines in both slots (40
 
 This opt-in mode compares the [experimental runtime](../../packages/runtime/README.md) with the original engines. Start quietly.
 
-### Dry
+### Dry · three parts
 
 Unlike **Raw** in Presets, both sides omit track effects, returns and master processing. There’s no limiter or matching correction.
 
@@ -39,14 +39,18 @@ Switching between **Presets** and **Runtime A/B** restarts live audio and clears
 
 The [comparison worklet](assets/runtime.mjs) receives gestures on one port. A uses a fresh original-engine instance per part. B uses one WASM instance for all three. The [monitor](src/audio.ts) selects the mix or one of three stereo taps on each side, with the same 0.25 per-part gain in solo and mix. The dry taps are the track bus before SLOOP's strip or LOOM's unbussed centered voices. This doesn't compare processed factory patches.
 
-### Full · one part
+### ANALOG · one part
 
-With audio stopped, choose **Full · one part**, pick **TRAP PLUCK** or **WARM PAD**, then start audio at a low Level. **1** monitors the original SLOOP browser renderer and **2** monitors Plaything. Both keep running when inaudible. The post-render Level is the same as **Presets → Raw**, with no matching or Dry quarter gain.
+With audio stopped, choose **Dry · one part** or **Full · one part**. Start at a low Level. Pick any of the 22 SLOOP ANALOG factory presets or browser **INIT**, even while playing. **1** monitors the original and **2** monitors Plaything. Both keep running when inaudible. Dry monitors the pre-strip bus with quarter-gain headroom.
+
+Full defaults to **Raw**. Choose **Matched** to apply the same preset calibration and saved Fine trim as **Presets**. The same trim is applied to both sides after the limiter. At the same Level, compare Raw with Raw or Matched with Matched; Full never uses the Dry quarter gain.
 
 - **TRAP PLUCK:** play short high notes and switch during the repeats. Turn **Linked delay send** to zero while a repeat is audible; existing repeats should decay. **Reset send** restores the factory value.
 - **WARM PAD:** hold a low chord and switch during the swell and release. Listen for a loudness jump, a shift in stereo position, or a change in decay.
 
-Stop or press **Esc** before changing preset. Start again to reset both histories; held notes are not replayed. Full is a cold, single-part comparison, not a multitrack rack.
+For the bank listening pass, overlap two low notes in **808 DIRTY** and **ACID 303**; release the upper key first, then reverse the order. Hold **WOBBLE** and **PAN FLUTE** long enough to hear the filter motion and delayed vibrato. Compare each side during the gesture with **1 / 2**.
+
+Changing preset swaps in a fresh pair, replays any notes still held, and cuts the old returns. It does not stop audio, disconnect MIDI, or change the monitored side. Stop audio to switch graphs; **Esc** stops the one-part comparison. These are single-part comparisons, not a multitrack rack.
 
 ## Edit and compare
 
@@ -78,7 +82,7 @@ The editor exposes a selection of native parameters, not every modulation, routi
 ## How it runs
 
 - In Presets mode the lab creates one 44.1 kHz context, compiles three modules and starts two independent [processors](assets/reference.mjs). They receive the same note events; the [monitor](src/audio.ts) fades between their stereo outputs. Messages are not guaranteed to land on the same sample. Loading a different preset replaces only its instance, not the other slot's clock or DSP.
-- SLOOP uses the [packaged renderer](../../packages/instrument/assets/worklet.mjs) with a [lab build of the same browser adapter](native/sloop.c), with native track level 0.7 and master 1, so the comparison gain is **after** its limiter. This is a deliberate internal dependency of this lab, not a public API. [Phase 1](../../docs/research/sound-lab.md) used `Plaything.create()`, which owns its context and destination.
+- SLOOP uses the [packaged renderer](../../packages/instrument/assets/worklet.mjs) with a [lab build of the same browser adapter](native/sloop.c), with native track level 0.7 and a browser master argument of 1 (native master 0.5 × mix gain 2), so the comparison gain is **after** its limiter. This is a deliberate internal dependency of this lab, not a public API. [Phase 1](../../docs/research/sound-lab.md) used `Plaything.create()`, which owns its context and destination.
 - LOOM and PEAK use [independent C hosts](native/). LOOM renders its native 256 frames across two 128-frame browser quanta. PEAK runs its eight-voice configuration serially and disables arp latch so key-up releases the sound. The [sound inventory](../../docs/research/sound-inventory.md) describes the differences to listen for.
 
 ## Verify and rebuild

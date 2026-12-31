@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Dry ANALOG parts. Adapted from SLOOP 3 (74f5a83), engine/sound.c and
- * app/{presets,preset_data}.c. Include the implementation for the private
- * env_run, seg_k and mix32 helpers. Unused mixer/FX paths are dead-stripped. */
+ * ANALOG parts and one optional native rack. Adapted from SLOOP 3 (74f5a83),
+ * engine/sound.c and app/{presets,preset_data}.c. Include the implementation
+ * for the native mixer and private envelope, glide and key-history helpers. */
 #include "engine/sound.c"
 #include "rayon.h"
 #include "knit.h"
@@ -25,24 +25,44 @@ typedef struct {
     uint32_t next_age;
 } Analog;
 
-/* This dry path uses unsynced envelopes and a free-rate sine LFO.
- * Like tracks_tick, prepare the cached values for the NEXT block. */
-static float frames(const gb_patch *patch, int key)
+/* Timing comes from the host clock; don't allocate a rack to tick a Dry part. */
+static float part_seg_frames(float beat, const float *q, int key)
 {
-    return gb_time_ms((float)gb_pv(patch->p, key)) * (0.001f * GB_SR);
+    int value = gb_pv(q, key);
+    if (gb_pv(q, SP_ESYNC))
+        return (beat > 1.0f ? beat : 22050.0f) * (float)ESYNC_U[value * 25 >> 7] * (1.0f / 96.0f);
+    return gb_time_ms((float)value) * (0.001f * GB_SR);
 }
 
-static void prepare(gb_track *track, int count)
+/* Mirror tracks_tick for one private track; Full uses snd_mix's tick. */
+static void prepare(gb_track *k, float beat)
 {
-    const gb_patch *patch = &track->patch;
-    float attack = frames(patch, SP_ATK);
-    track->att_inc = attack < 1.0f ? 1.0f : 1.0f / attack;
-    track->dec_k = seg_k(frames(patch, SP_DEC));
-    track->rel_k = seg_k(frames(patch, SP_REL));
-    track->sus = (float)gb_pv(patch->p, SP_SUS) * (1.0f / 128.0f);
-    float turns = gb_lfo_hz((float)gb_pv(patch->p, SP_LRATE)) * (float)count * GB_ISR;
-    track->lfo_ph += (uint32_t)(turns * 4294967296.0f);
-    track->lfo = gb_sin_turn((float)track->lfo_ph * (1.0f / 4294967296.0f));
+    const float *q = k->patch.p;
+    float na = part_seg_frames(beat, q, SP_ATK);
+    k->att_inc = na < 1.0f ? 1.0f : 1.0f / na;
+    k->dec_k = seg_k(part_seg_frames(beat, q, SP_DEC));
+    k->rel_k = seg_k(part_seg_frames(beat, q, SP_REL));
+    k->sus = (float)gb_pv(q, SP_SUS) * (1.0f / 128.0f);
+    int sy = gb_pv(q, SP_LSYNC);
+    float turns = sy && beat > 1.0f ? (float)GB_BLOCK / (beat * (float)LSYNC_P[sy] * (1.0f / 24.0f))
+                                     : gb_lfo_hz((float)gb_pv(q, SP_LRATE)) * (float)GB_BLOCK * GB_ISR;
+    uint32_t old = k->lfo_ph;
+    k->lfo_ph += (uint32_t)(turns * 4294967296.0f);
+    if (k->lfo_ph < old) { uint32_t r = k->lfo_ph * 1664525u + 1013904223u; r ^= r >> 15; k->lfo_rnd = (float)(int32_t)(r * 0x2C1B3C6Du) * (1.0f / 2147483648.0f); }
+    float ph = (float)k->lfo_ph * (1.0f / 4294967296.0f), l;
+    switch (gb_pv(q, SP_LWAVE)) {
+    case 1: l = ph < 0.5f ? 4.0f * ph - 1.0f : 3.0f - 4.0f * ph; break;
+    case 2: l = 2.0f * ph - 1.0f; break;
+    case 3: l = ph < 0.5f ? 1.0f : -1.0f; break;
+    case 4: l = k->lfo_rnd; break;
+    default: l = gb_sin_turn(ph); break;
+    }
+    if (gb_pv(q, SP_LPOL)) l = 0.5f * (l + 1.0f);
+    if (k->lfo_fade < 1.0f) {
+        int f = gb_pv(q, SP_LFADE);
+        k->lfo_fade = f ? gb_minf(1.0f, k->lfo_fade + (float)GB_BLOCK / (gb_time_ms((float)f) * 0.001f * GB_SR)) : 1.0f;
+    }
+    k->lfo = l * k->lfo_fade;
 }
 
 /* Prepare a track on load; DSP tables are initialized once, separately. */
@@ -51,13 +71,14 @@ static void preset(gb_track *track, const sloop_va_bank_entry *entry)
     gb_patch *patch = &track->patch;
     gb_patch_default(patch, ENG_VA);
     /* snd_init ticks the default envelope and LFO before preset_apply. */
-    prepare(track, GB_BLOCK);
+    prepare(track, 0.0f);
     patch->engine = entry->patch_header[0];
     patch->poly = entry->patch_header[1];
     patch->unison = entry->patch_header[2];
     patch->protect = entry->patch_header[3];
     memcpy(&patch->gain, &entry->gain_bits, sizeof patch->gain);
     memcpy(patch->p, entry->param_bits, sizeof patch->p);
+    if (entry->id == 194) { track->lfo_ph = 0; track->lfo = track->lfo_rnd = track->bend = 0.0f; track->lfo_fade = 1.0f; }
 }
 
 __attribute__((constructor)) static void setup(void)
@@ -81,41 +102,77 @@ static void steal(Analog *a, gb_voice *v)
     v->state = V_FREE;
 }
 
-static void start(Analog *a, gb_track *track, int note, int velocity)
+/* Single-owner adaptation of sound.c's mono/poly live-key allocator. */
+static void play_voice(Analog *a, gb_track *k, gb_voice *v, int note, float vel, int retrig)
 {
-    gb_voice *slot = NULL, *oldest = NULL;
-    int sounding = 0;
-    for (int i = 0; i < VOICES; ++i) {
-        gb_voice *v = &a->voices[i];
-        if (v->state == V_FREE) {
-            if (!slot) slot = v;
-            continue;
+    int fresh = v->state == V_FREE;
+    float from = fresh ? k->last_pitch : v->pitch;
+    if (retrig || fresh || v->state != V_ON) {
+        if (fresh) {
+            memset(v, 0, sizeof *v);
+            v->seed = mix32((a->next_age + 1u) * 0x9E3779B9u ^ (uint32_t)note * 0x85EBCA6Bu) | 1u;
+            v->pitch = -1.0f;
         }
-        if (v->state == V_ON) sounding = 1;
-        if (v->note == note) slot = v;
-        if (!oldest || (v->state == V_REL && oldest->state != V_REL) ||
-            (v->state == oldest->state && a->next_age - v->age > a->next_age - oldest->age))
-            oldest = v;
+        v->state = V_ON; v->note = note; v->eng = k->patch.engine;
+        v->age = a->next_age++; v->vel = vel; v->penv = 1.0f; v->eg = EG_ATT;
+        v->pitch_tgt = (float)note; v->stack_gain = 1.0f;
+        v->pan_l = v->pan_r = k->patch.gain > 0.0f ? k->patch.gain : 1.0f;
+        if (fresh) v->level = 1.0f;
+        v->others = 0;
+        for (int i = 0; i < VOICES; i++) if (&a->voices[i] != v && a->voices[i].state == V_ON) v->others = 1;
+        gb_eng_va.start(v, &k->patch, fresh);
+    } else {
+        v->note = note; v->pitch_tgt = (float)note;
+        if (vel > v->vel) v->vel = vel;
     }
-    /* Phrase restart resets the phase, not the already prepared value. */
-    if (!sounding) track->lfo_ph = 0;
+    glide_to(k, v, from, gb_pv(k->patch.p, SP_GLIDE) != 0);
+    k->last_pitch = (float)note;
+}
+static void start(Analog *a, gb_track *k, int note, int velocity)
+{
+    int sounding = 0;
+    for (int i = 0; i < VOICES; i++) if (a->voices[i].state == V_ON) sounding = 1;
+    if (!sounding) {
+        if (!gb_pv(k->patch.p, SP_LTRIG)) k->lfo_ph = (uint32_t)gb_pv(k->patch.p, SP_LPHASE) << 25;
+        k->lfo_fade = gb_pv(k->patch.p, SP_LFADE) ? 0.0f : 1.0f;
+    }
+    float vel = (float)velocity / 127.0f;
+    if (gb_vmode(k->patch.p) == VM_MONO) {
+        int was = k->mono_cur >= 0 && sounding;
+        for (int i = 0; i < k->mono_n; i++) if (k->mono_note[i] == note) { mono_drop(k, i); break; }
+        if (k->mono_n == GB_MONO_HELD) mono_drop(k, 0);
+        int n = k->mono_n++;
+        k->mono_note[n] = note; k->mono_own[n] = 0; k->mono_vel[n] = vel;
+        int b = mono_pick(k);
+        if (was && k->mono_note[b] == k->mono_cur && b != k->mono_n - 1) return;
+        gb_voice *v = NULL;
+        for (int i = 0; i < VOICES; i++) if (a->voices[i].state == V_ON || a->voices[i].state == V_REL) { v = &a->voices[i]; break; }
+        if (!v) for (int i = 0; i < VOICES; i++) if (a->voices[i].state == V_FREE) { v = &a->voices[i]; break; }
+        if (!v) { v = &a->voices[0]; steal(a, v); }
+        play_voice(a, k, v, k->mono_note[b], k->mono_vel[b], 1);
+        k->mono_cur = k->mono_note[b];
+        return;
+    }
+    k->mono_n = 0; k->mono_cur = -1;
+    gb_voice *slot = NULL, *free_slot = NULL, *old = NULL;
+    int count = 0; uint32_t oldest = 0;
+    for (int i = 0; i < VOICES; i++) {
+        gb_voice *v = &a->voices[i];
+        if (v->state == V_FREE) { if (!free_slot) free_slot = v; continue; }
+        count++;
+        if (v->note == note && (v->state == V_ON || v->state == V_REL)) slot = v;
+        uint32_t age = a->next_age - v->age + (v->state == V_REL ? 0x40000000u : 0u);
+        if (!old || age > oldest) { old = v; oldest = age; }
+    }
     if (!slot) {
-        slot = oldest;
-        steal(a, slot);
+        int limit = gb_clampi(k->patch.poly, 1, VOICES);
+        if (count >= limit) {
+            steal(a, old);
+            if (!free_slot || old < free_slot) free_slot = old;
+        }
+        slot = free_slot;
     }
-    int fresh = slot->state == V_FREE;
-    if (fresh) {
-        memset(slot, 0, sizeof *slot);
-        slot->seed = mix32((a->next_age + 1u) * 0x9E3779B9u ^ (uint32_t)note * 0x85EBCA6Bu) | 1u;
-    }
-    slot->age = a->next_age++;
-    slot->state = V_ON;
-    slot->note = note;
-    slot->pitch = (float)note;
-    slot->vel = (float)velocity / 127.0f;
-    slot->eg = EG_ATT;
-    slot->pan_l = slot->pan_r = track->patch.gain;
-    gb_eng_va.start(slot, &track->patch, fresh);
+    play_voice(a, k, slot, note, vel, 1);
 }
 
 static void analog_render(Analog *a, gb_track *track, const Interval *interval, float *out, gb_bus *bus)
@@ -130,39 +187,58 @@ static void analog_render(Analog *a, gb_track *track, const Interval *interval, 
         int first = bus && !(bus->live & 1);
         float envelope[GB_BLOCK], samples[GB_BLOCK];
         gb_mod m = {0};
+        if (v->pitch != v->pitch_tgt) {
+            float d = v->pitch_tgt - v->pitch;
+            v->pitch = gb_absf(d) <= v->gstep || v->gstep <= 0.0f ? v->pitch_tgt : v->pitch + (d > 0.0f ? v->gstep : -v->gstep);
+        }
+        float penv = v->penv;
+        v->penv = gb_flush(penv * 0.9653f);
         m.env0 = v->env;
         env_run(v, track, envelope);
         m.env1 = v->env;
-        m.pitch = v->pitch;
+        if (v->eg == EG_DEC && v->env < 1e-6f && m.env0 < 1e-6f && track->sus <= 0.0f) {
+            v->level = 0.0f;
+            if (v->state == V_KILL) {
+                v->kill = (int16_t)(v->kill > GB_BLOCK ? v->kill - GB_BLOCK : 0);
+                if (!v->kill) v->state = V_FREE;
+            }
+            continue;
+        }
+        m.pitch = v->pitch + v->fine + track->bend + 0.1875f * (track->lfo * (float)gb_pv(patch->p, SP_LPIT) + penv * (float)gb_pv(patch->p, SP_EPIT));
         m.dt = gb_minf(gb_note_hz(m.pitch) * GB_ISR, 0.45f);
         float depth = (float)gb_pv(patch->p, SP_EFLT) + (v->vel > 110.0f / 127.0f ? 24.0f : 0.0f);
-        m.cut0 = m.env0 * depth;
-        m.cut = m.env1 * depth;
+        float lf = track->lfo * (float)gb_pv(patch->p, SP_LFLT);
+        m.cut0 = lf + m.env0 * depth;
+        m.cut = lf + m.env1 * depth;
         m.lfo = track->lfo;
-        m.shape = 64.0f + m.lfo * (float)gb_pv(patch->p, SP_LSHP);
+        m.shape = 64.0f + m.lfo * (float)gb_pv(patch->p, SP_LSHP) + m.env1 * (float)gb_pv(patch->p, SP_ESHP);
+        float velocity = v->vel;
+        int la = gb_pv(patch->p, SP_LAMP);
+        if (la) velocity *= 1.0f - (gb_pv(patch->p, SP_LPOL) ? m.lfo : 0.5f * (m.lfo + 1.0f)) * (float)la * (1.0f / 127.0f);
         gb_eng_va.render(v, patch, &m, samples);
         float gain = 0.70710678f * (v->pan_l * trim);
         float fade = (float)v->kill * (1.0f / GB_KILL_FRAMES);
         for (int n = 0; n < GB_BLOCK; ++n) {
-            float x = samples[n] * (envelope[n] * v->vel);
+            float x = samples[n] * (envelope[n] * velocity);
             if (v->state == V_KILL) {
                 x *= fade;
                 fade = gb_maxf(0.0f, fade - 1.0f / GB_KILL_FRAMES);
             }
+            { float ax = gb_absf(x); if (ax > peak) peak = ax; }
             if (bus) {
-                float ax = gb_absf(x); if (ax > peak) peak = ax;
                 if (first) bus->l[0][n] = bus->r[0][n] = x * gain;
                 else { bus->l[0][n] += x * gain; bus->r[0][n] += x * gain; }
             } else { out[2*n] += x * gain; out[2*n+1] += x * gain; }
         }
-        if (bus) { bus->live |= 1; bus->pk[0] += peak; v->level = peak; }
+        v->level = peak;
+        if (bus) { bus->live |= 1; bus->pk[0] += peak; }
         if (v->state == V_KILL) {
             v->kill -= GB_BLOCK;
             if (v->kill <= 0) v->state = V_FREE;
         }
         if (v->eg == EG_IDLE) v->state = V_FREE;
     }
-    if (!bus) prepare(track, interval->frames);
+    if (!bus) prepare(track, interval->bpm > 0.0f ? (60.0f * GB_SR) / interval->bpm : 0.0f);
 }
 
 /* Private host ABI. Parts never share allocation, noise or modulation state.
@@ -182,22 +258,15 @@ float *full_diagnostic_taps(void) { return full_taps; }
 static int16_t full_fx[GB_FX_MEM], full_punch[GB_PUNCH_MEM];
 static int32_t full_out[2 * GB_BLOCK];
 static float full_float[2 * GB_BLOCK];
-static int full_active, full_initialized;
+static int full_active, full_initialized, full_capture_voice_bus;
 static float taps[PARTS][2 * GB_BLOCK], mix[2 * GB_BLOCK];
 
-/* Reject settings this dry renderer does not implement: articulation, synced or
- * non-sine LFOs, pitch/filter/amp LFO and pitch/shape envelope modulation.
- * Transpose and arp are host/sequencer behavior; sends are outside Dry. */
+/* Voice allocation supports poly and mono, without unison. */
 static int supported(const sloop_va_bank_entry *entry, const gb_patch *patch)
 {
-    const float *q = patch->p;
-    return entry->patch_header[0] == ENG_VA && entry->patch_header[1] == VOICES &&
-        entry->patch_header[2] == 1 && !entry->patch_header[3] &&
-        !gb_pv(q, SP_VOICE) && !gb_pv(q, SP_GLIDE) && !gb_pv(q, SP_ALLOC) &&
-        !gb_pv(q, SP_ESYNC) && !gb_pv(q, SP_LSYNC) && !gb_pv(q, SP_LWAVE) &&
-        !gb_pv(q, SP_LPHASE) && !gb_pv(q, SP_LFADE) && !gb_pv(q, SP_LTRIG) &&
-        !gb_pv(q, SP_LPOL) && !gb_pv(q, SP_LPIT) && !gb_pv(q, SP_LFLT) &&
-        !gb_pv(q, SP_LAMP) && !gb_pv(q, SP_EPIT) && !gb_pv(q, SP_ESHP);
+    return entry->patch_header[0] == ENG_VA && entry->patch_header[1] >= 1 && entry->patch_header[1] <= VOICES &&
+        entry->patch_header[2] == 1 &&
+        (gb_vmode(patch->p) == VM_POLY || gb_vmode(patch->p) == VM_MONO);
 }
 
 int load_analog(int part, int bank_id)
@@ -208,6 +277,7 @@ int load_analog(int part, int bank_id)
         if (sloop_va_bank[i].id == bank_id) { entry = &sloop_va_bank[i]; break; }
     if (!entry) return 0;
     gb_track track = {0};
+    track.mono_cur = -1; track.last_pitch = -1.0f; track.lfo_fade = 1.0f;
     preset(&track, entry);
     if (!supported(entry, &track.patch)) return 0;
     Part *p = &parts[part];
@@ -250,9 +320,26 @@ void note_off(int part, int note)
         return;
     }
     if (p->engine != ANALOG) return;
+    gb_track *k = part == 0 && full_active ? &rack.trk[0] : &p->analog.track;
+    if (k->mono_n || k->mono_cur >= 0) {
+        int i = 0;
+        while (i < k->mono_n && k->mono_note[i] != note) i++;
+        if (i < k->mono_n) {
+            mono_drop(k, i);
+            if (note == k->mono_cur) {
+                int b = mono_pick(k);
+                if (b >= 0) {
+                    for (int j = 0; j < VOICES; j++) if (p->analog.voices[j].state == V_ON || p->analog.voices[j].state == V_REL) {
+                        play_voice(&p->analog, k, &p->analog.voices[j], k->mono_note[b], k->mono_vel[b], 0); break;
+                    }
+                    k->mono_cur = k->mono_note[b];
+                } else k->mono_cur = -1;
+            }
+        }
+    }
     for (int i = 0; i < VOICES; ++i) {
         gb_voice *v = &p->analog.voices[i];
-        if (v->state == V_ON && v->note == note) {
+        if (v->state == V_ON && v->note == note && !(k->mono_cur == note && k->mono_n)) {
             v->state = V_REL;
             v->eg = EG_REL;
         }
@@ -292,7 +379,7 @@ float *render(double frame, float bpm)
 /* Full owns slot zero's existing allocator, with the native rack owning its track. */
 int full_init(int bank_id)
 {
-    if (full_initialized || (bank_id != 194 && bank_id != 10 && bank_id != 13)) return 0;
+    if (full_initialized) return 0;
     if (!load_analog(0, bank_id)) return 0;
     const sloop_va_bank_entry *entry = NULL;
     for (size_t i = 0; i < SLOOP_VA_BANK_COUNT; ++i)
@@ -319,10 +406,18 @@ int full_init(int bank_id)
     full_initialized = full_active = 1;
     return 1;
 }
+/* Opt in only after successful initialization; reuse the Dry tap storage. */
+float *full_voice_bus(void)
+{
+    if (!full_initialized) return NULL;
+    full_capture_voice_bus = 1;
+    return taps[0];
+}
 float *full_render(double frame, float bpm)
 {
     const Interval interval = { frame, GB_BLOCK, bpm };
     if (!full_active) {
+        if (full_capture_voice_bus) memset(taps[0], 0, sizeof taps[0]);
 #ifdef FULL_DIAGNOSTIC
         memset(full_taps, 0, sizeof full_taps);
 #endif
@@ -330,6 +425,12 @@ float *full_render(double frame, float bpm)
     }
     if (bpm > 0.0f) rack.beat = (60.0f * GB_SR) / bpm;
     analog_render(&parts[0].analog, &rack.trk[0], &interval, NULL, &full_bus);
+    if (full_capture_voice_bus) {
+        for (int n = 0; n < GB_BLOCK; ++n) {
+            taps[0][2*n] = (full_bus.live & 1) ? full_bus.l[0][n] : 0.0f;
+            taps[0][2*n+1] = (full_bus.live & 1) ? full_bus.r[0][n] : 0.0f;
+        }
+    }
 #ifdef FULL_DIAGNOSTIC
     memset(full_taps, 0, sizeof full_taps);
     int live = full_bus.live & 1;

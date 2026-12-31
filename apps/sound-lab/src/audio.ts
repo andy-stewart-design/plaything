@@ -18,7 +18,7 @@ export const recipes = {
   "dusty pad": 100,
 };
 export const fullPresets = sounds
-  .filter(({ key }) => key === "sloop:10" || key === "sloop:13")
+  .filter(({ source, engine }) => source === "sloop" && engine === "analog")
   .sort((a, b) => a.id - b.id)
   .map((sound) => {
     const delay = controls(sound).find(({ id }) => id === 17); // SLOOP delay send.
@@ -128,7 +128,7 @@ export async function startAudio(
   fail: (error: Error) => void,
   signal: AbortSignal,
   parts?: DryPatch[],
-  fullPatch?: { preset: number; delay?: number },
+  fullPatch?: { preset: number; delay?: number; dry?: boolean },
 ) {
   const context = new AudioContext({
     sampleRate: 44100,
@@ -139,50 +139,179 @@ export async function startAudio(
   try {
     if (fullPatch) {
       const [sloop, runtime] = await Promise.all([
-        compile("sloop", signal),
+        compile(fullPatch.dry ? "drySloop" : "sloop", signal),
         compile("runtime", signal),
         context.resume(),
         context.audioWorklet.addModule(full),
       ]);
       signal.throwIfAborted();
-      const node = new AudioWorkletNode(context, "lab-full", {
-        numberOfInputs: 0,
-        numberOfOutputs: 2,
-        outputChannelCount: [2, 2],
-        processorOptions: { modules: { sloop, runtime }, bpm, ...fullPatch },
-      });
-      const ready = whenReady(node, signal, fail);
-      const gains = [0, 1].map((i) => {
-        const gain = context.createGain();
-        gain.gain.value = 0;
-        node.connect(gain, i).connect(context.destination);
-        return gain.gain;
-      });
-      await ready;
+      type FullNode = {
+        node: AudioWorkletNode;
+        gains: GainNode[];
+        preset: number;
+      };
+      type PendingLoad = {
+        controller: AbortController;
+        node?: FullNode;
+        delay?: number;
+      };
+      let active: FullNode | undefined;
+      let pending: PendingLoad | undefined;
+      let closed = false;
+      let currentBpm = bpm;
+      let side: Slot = 0;
+      let level = 0;
+      let matchedGains: ReadonlyMap<number, number> | undefined;
+      const retire = (channel?: FullNode) => {
+        if (!channel) return;
+        channel.node.port.postMessage({ type: "stop" });
+        channel.node.disconnect();
+        channel.gains.forEach((gain) => gain.disconnect());
+        channel.node.port.close();
+      };
+      const cancelPending = () => {
+        if (!pending) return;
+        pending.controller.abort();
+        retire(pending.node);
+        pending = undefined;
+      };
+      const shutdown = () => {
+        if (closed) return;
+        closed = true;
+        cancelPending();
+        retire(active);
+        active = undefined;
+        close();
+      };
+      const applyMonitor = (channel: FullNode) => {
+        // Use the sounding node's preset, not the one currently being loaded.
+        const multiplier = fullPatch.dry
+          ? 0.25
+          : (matchedGains?.get(channel.preset) ?? 1);
+        channel.gains.forEach((gain, i) =>
+          gain.gain.setTargetAtTime(
+            i === side ? level * multiplier : 0,
+            context.currentTime,
+            0.003,
+          ),
+        );
+      };
+      const create = (
+        preset: number,
+        initialDelay: number | undefined,
+        controller: AbortController,
+      ) => {
+        const node = new AudioWorkletNode(context, "lab-full", {
+          numberOfInputs: 0,
+          numberOfOutputs: 2,
+          outputChannelCount: [2, 2],
+          processorOptions: {
+            modules: { sloop, runtime },
+            bpm: currentBpm,
+            preset,
+            dry: fullPatch.dry,
+            delay: initialDelay,
+          },
+        });
+        const channel: FullNode = {
+          node,
+          preset,
+          gains: [0, 1].map((i) => {
+            const gain = context.createGain();
+            gain.gain.value = 0;
+            node.connect(gain, i).connect(context.destination);
+            return gain;
+          }),
+        };
+        const ready = whenReady(node, controller.signal, (error) => {
+          if (!closed && (active === channel || pending?.node === channel))
+            fail(error);
+        });
+        return { channel, ready };
+      };
+      const initialController = new AbortController();
+      const abortInitial = () => initialController.abort(signal.reason);
+      signal.addEventListener("abort", abortInitial, { once: true });
+      const initial = create(
+        fullPatch.preset,
+        fullPatch.delay,
+        initialController,
+      );
+      try {
+        await initial.ready;
+      } catch (error) {
+        retire(initial.channel);
+        throw error;
+      } finally {
+        signal.removeEventListener("abort", abortInitial);
+      }
+      active = initial.channel;
       return {
         kind: "full" as const,
-        monitor(side: Slot, level: number) {
-          gains.forEach((gain, i) =>
-            gain.setTargetAtTime(
-              i === side ? level : 0,
-              context.currentTime,
-              0.003,
-            ),
-          );
+        monitor(
+          nextSide: Slot,
+          nextLevel: number,
+          map?: ReadonlyMap<number, number>,
+        ) {
+          side = nextSide;
+          level = nextLevel;
+          matchedGains = map;
+          if (active) applyMonitor(active);
         },
-        tempo(bpm: number) {
-          node.port.postMessage({ type: "tempo", bpm });
+        loadPreset(preset: number, notes: ReadonlyMap<number, number>) {
+          if (closed) return;
+          cancelPending();
+          const request: PendingLoad = { controller: new AbortController() };
+          pending = request;
+          try {
+            const candidate = create(preset, undefined, request.controller);
+            request.node = candidate.channel;
+            void candidate.ready
+              .then(() => {
+                if (closed || pending !== request) return;
+                const next = candidate.channel;
+                next.node.port.postMessage({ type: "tempo", bpm: currentBpm });
+                if (request.delay !== undefined)
+                  next.node.port.postMessage({
+                    type: "delay",
+                    value: request.delay,
+                  });
+                for (const [pitch, velocity] of notes)
+                  next.node.port.postMessage({ type: "note", pitch, velocity });
+                const previous = active;
+                active = next;
+                pending = undefined;
+                retire(previous);
+                applyMonitor(next);
+              })
+              .catch((error) => {
+                if (pending !== request || closed) return;
+                pending = undefined;
+                retire(request.node);
+                fail(error instanceof Error ? error : new Error(String(error)));
+              });
+          } catch (error) {
+            if (pending === request) pending = undefined;
+            retire(request.node);
+            fail(error instanceof Error ? error : new Error(String(error)));
+          }
+        },
+        tempo(nextBpm: number) {
+          currentBpm = nextBpm;
+          active?.node.port.postMessage({ type: "tempo", bpm: nextBpm });
         },
         note(pitch: number, velocity: number) {
-          node.port.postMessage({ type: "note", pitch, velocity });
+          active?.node.port.postMessage({ type: "note", pitch, velocity });
         },
         delay(value: number) {
-          node.port.postMessage({ type: "delay", value });
+          if (pending) pending.delay = value;
+          else active?.node.port.postMessage({ type: "delay", value });
         },
         panic() {
-          node.port.postMessage({ type: "panic" });
+          cancelPending();
+          active?.node.port.postMessage({ type: "panic" });
         },
-        close,
+        close: shutdown,
       };
     }
     if (parts)

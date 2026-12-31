@@ -13,7 +13,7 @@ case "$#" in
   0|2)
     if [ "$#" -eq 2 ] && [ "$1" = --reference ]; then
       out=$2
-      exports='["_init","_note_on","_note_off","_cutoff","_render"]'
+      exports='["_init","_init_bank","_tempo","_note_on","_note_off","_cutoff","_render"]'
       set -- reference/probe.c "$v/app/presets.c" "$v/app/preset_data.c" "$v/browser/jacquard.c" "$v/browser/modulation.c"
       for f in sound fx master common va drum drumkits fm lofi pd wheel noise voice trio phys fm6 fm6_patches sample grain slice slice_scan trackfx texture engines; do
         set -- "$@" "$v/engine/$f.c"
@@ -26,7 +26,7 @@ case "$#" in
       else
         out=assets/runtime.wasm
       fi
-      exports='["_load","_load_analog","_note_on","_note_off","_cutoff","_brightness","_width","_tap","_render","_full_init","_full_render","_full_limiter","_full_mix","_full_sends","_full_panic"]'
+      exports='["_load","_load_analog","_note_on","_note_off","_cutoff","_brightness","_width","_tap","_render","_full_init","_full_voice_bus","_full_render","_full_limiter","_full_mix","_full_sends","_full_panic"]'
       if [ -n "$define" ]; then exports=$(printf '%s' "$exports" | sed 's/]$/,"_full_diagnostic_taps"]/'); fi
       . ./loom.sh
       tmp=$(mktemp -d)

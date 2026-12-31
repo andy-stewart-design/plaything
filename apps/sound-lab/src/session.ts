@@ -68,26 +68,35 @@ export function createSession() {
   const [catalogSlot, setCatalogSlot] = createSignal<Slot>(0);
   const [runtimeMode, setRuntimeMode] = createSignal(false);
   const [side, setSide] = createSignal<Slot>(1);
-  const [fullMode, setFullModeValue] = createSignal(false);
+  const [comparisonMode, setComparisonModeValue] = createSignal<
+    "parts" | "analog-dry" | "full"
+  >("parts");
   const [fullPreset, setFullPresetValue] = createSignal(fullPresets[0]!);
   const [fullDelayEdit, setFullDelayEdit] = createSignal<number | undefined>(
     undefined,
   );
   const factoryDelay = () => fullPreset().delay;
   const fullDelay = () => fullDelayEdit() ?? factoryDelay();
-  function setFullMode(value: boolean) {
+  function setComparisonMode(value: "parts" | "analog-dry" | "full") {
     if (starting() || live()) return;
-    setFullModeValue(value);
+    setComparisonModeValue(value);
   }
   function setFullPreset(id: number) {
-    if (starting() || live()) return;
+    if (starting()) return;
     const preset = fullPresets.find((entry) => entry.id === id);
     if (!preset) return;
     setFullPresetValue(preset);
     setFullDelayEdit(undefined);
+    if (player?.kind === "full") player.loadPreset(id, sounding);
   }
   function setFullDelay(value: number) {
-    if (!Number.isInteger(value) || value < 0 || value > 127 || starting())
+    if (
+      comparisonMode() !== "full" ||
+      !Number.isInteger(value) ||
+      value < 0 ||
+      value > 127 ||
+      starting()
+    )
       return;
     setFullDelayEdit(value === factoryDelay() ? undefined : value);
     if (player?.kind === "full") player.delay(value);
@@ -147,6 +156,7 @@ export function createSession() {
   }
   const [volume, setVolume] = createSignal(50);
   const [matching, setMatching] = createSignal(true);
+  const [fullMatching, setFullMatching] = createSignal(false);
   const [velocity, setVelocity] = createSignal(100);
   const [octave, setOctave] = createSignal(4);
   const [active, setActive] = createSignal<number[]>([]);
@@ -180,13 +190,34 @@ export function createSession() {
       (volume() / 100) *
       (!runtimeMode() && matching() ? 10 ** (trim(current()) / 20) : 1),
   );
+  const fullSounds = sounds.filter(
+    (sound) => sound.source === "sloop" && sound.engine === "analog",
+  );
+  const fullTrim = () =>
+    trim(fullSounds.find((sound) => sound.id === fullPreset().id)!);
+  const fullGains = createMemo(
+    () =>
+      new Map(fullSounds.map((sound) => [sound.id, 10 ** (trim(sound) / 20)])),
+  );
   createEffect(
     () =>
       live()
-        ? { slot: slot(), level: gain(), sound: current(), solo: solo() }
+        ? {
+            slot: slot(),
+            level: gain(),
+            sound: current(),
+            solo: solo(),
+            matched:
+              runtimeMode() && comparisonMode() === "full" && fullMatching()
+                ? fullGains()
+                : undefined,
+          }
         : null,
     (mix) => {
-      if (mix) player?.monitor(mix.slot, mix.level, mix.solo);
+      if (!mix || !player) return;
+      if (player.kind === "full")
+        player.monitor(mix.slot, mix.level, mix.matched);
+      else player.monitor(mix.slot, mix.level, mix.solo);
     },
   );
 
@@ -275,7 +306,7 @@ export function createSession() {
     setActive([]);
   }
   function panic() {
-    if (runtimeMode() && fullMode()) {
+    if (runtimeMode() && comparisonMode() !== "parts") {
       if (player?.kind === "full") player.panic();
       stop();
       return;
@@ -289,7 +320,8 @@ export function createSession() {
       player.replace(0, pair()[0], sounding);
       player.replace(1, pair()[1], sounding);
     }
-    player.monitor(slot(), gain(), solo());
+    if (player.kind === "full") player.monitor(slot(), gain());
+    else player.monitor(slot(), gain(), solo());
   }
   function stop() {
     request?.abort();
@@ -338,9 +370,11 @@ export function createSession() {
         bpm(),
         failed,
         signal,
-        runtime && !fullMode() ? parts() : undefined,
-        runtime && fullMode()
-          ? { preset: fullPreset().id, delay: fullDelayEdit() }
+        runtime && comparisonMode() === "parts" ? parts() : undefined,
+        runtime && comparisonMode() !== "parts"
+          ? comparisonMode() === "analog-dry"
+            ? { preset: fullPreset().id, dry: true }
+            : { preset: fullPreset().id, delay: fullDelayEdit() }
           : undefined,
       );
       clearTimeout(timeout);
@@ -391,8 +425,8 @@ export function createSession() {
   onCleanup(stop);
   return {
     runtimeMode,
-    fullMode,
-    setFullMode,
+    comparisonMode,
+    setComparisonMode,
     fullPreset,
     setFullPreset,
     fullDelay,
@@ -439,6 +473,9 @@ export function createSession() {
     releaseAll,
     matching,
     setMatching,
+    fullMatching,
+    setFullMatching,
+    fullTrim,
     trim,
     details,
     library,

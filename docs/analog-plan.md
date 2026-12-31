@@ -1,6 +1,6 @@
 # Complete SLOOP ANALOG in the experimental runtime
 
-**Status: Phase C is ready for Andy’s listening pass. Do not start Phase D yet.** Baseline: Plaything `0f91bc5` on `runtime-poc`, SLOOP `74f5a832059032be4c7ca046991bbf6dbd070312`. This extends the [first dry milestone](runtime-plan.md). The [reference and dry measurements](research/integrated-runtime.md#analog-phases-a-and-b) and the [Phase C results](research/integrated-runtime.md#analog-phase-c) apply only to the tested comparisons, not production. [ADR 015](decisions/015-plaything-native-runtime.md) is still proposed. [Accepted production decisions](architecture.md) stand.
+**Status: Phase D is ready for Andy’s factory-bank listening pass. Do not start Phase E yet.** Baseline: Plaything `0f91bc5` on `runtime-poc`, SLOOP `74f5a832059032be4c7ca046991bbf6dbd070312`. This extends the [first dry milestone](runtime-plan.md). The [reference and dry measurements](research/integrated-runtime.md#analog-phases-a-and-b) and the [factory-bank results](research/integrated-runtime.md#analog-phase-d) apply only to the tested comparisons, not production. [ADR 015](decisions/015-plaything-native-runtime.md) is still proposed. [Accepted production decisions](architecture.md) stand.
 
 ## The listening test we want to pass
 
@@ -196,7 +196,7 @@ Each step should be independently reviewable and leave the current dry compariso
 Keep the existing **Presets** mode the default. Reuse the live keys, touch, MIDI, A/B buttons, shared tempo and Level. No capture, sequencer, programmable auditions, extra browser application or permanent benchmarking UI.
 
 - In **Dry**, keep Solo 1–3 / Hear mix, the current default assignments and post-render switching. In **Full**, use **Single** (one selected ANALOG part) or **Rack** (active ANALOG tracks). Clearly show which tracks are participating. Entering a different graph restarts both sides together; changing **1 / 2** never restarts either side. Don't label a dry track tap a wet solo.
-- Use a single worklet message stream and sample clock for corresponding gestures. Keep both outputs rendering even when inaudible. Compile modules before node construction. Avoid worklet-side instance creation on key-down or A/B switch. For a cold restart prepare the replacement graph outside normal audio processing and switch safely. Keep low monitor Level when moving from Dry to Full; don't silently apply matching.
+- Use a single worklet message stream and sample clock for corresponding gestures. Keep both outputs rendering even when inaudible. Compile modules before node construction. Avoid worklet-side instance creation on key-down or A/B switch. For a cold restart prepare the replacement graph outside normal audio processing and switch safely. In the one-part comparison, selecting a preset is a live cold restart of both sides; it replays held notes and cuts old tails. This is distinct from a running-rack part replacement. Keep low monitor Level when moving from Dry to Full. Full defaults to Raw and offers explicit Presets-style Matched gain after the limiter.
 - A linked parameter edit must validate on both sides or fail visibly. Keep a stale event from hitting a replacement patch. Distinguish invalid, retired, full and overflow-reset results. If delivery diverges between sides, stop the comparison and offer a synchronized restart rather than leaving a misleading A/B.
 
 | Action                                     | Expected behavior to verify                                                                                                                                                                                    |
@@ -282,8 +282,8 @@ Ask before starting a development or preview server. Keep browser smoke checks m
 
 - [x] **A — Reference:** original Raw determinism, gain measurements, 22 + 1 inventory and diagnostic PCM equivalence for the tested gestures.
 - [x] **B — Data:** one prepared bank, stable identities and no regression to the first four dry recipes. Additional dry coverage for browser `INIT` and `SYN BRASS`; unimplemented voice features reject on load.
-- [ ] **C — First complete sound:** `TRAP PLUCK` and `WARM PAD` measured through the actual returns, limiter and browser output. Full A/B is implemented; Andy’s listening pass is pending.
-- [ ] **D — Factory bank:** all 22 factory patches plus `INIT` have dry and processed results, release coverage and explicit exceptions.
+- [x] **C — First complete sound:** `TRAP PLUCK` and `WARM PAD` measured through the actual returns, limiter and browser output. Andy reports the comparison sounds good.
+- [ ] **D — Factory bank:** all 22 factory patches plus `INIT` are selectable and match in scripted Dry and Full gestures, including releases. Andy’s listening pass is pending.
 - [ ] **E — Editable engine:** native control and optional strip coverage recorded, including options absent from factory data.
 - [ ] **F — Shared rack:** concurrent ANALOG parts, isolation, stereo, tail and replacement checks pass; mixed-engine dry path intact.
 - [ ] **G — Delivery:** listening verdicts, cost, known differences, reproducible assets and notices recorded. Review what can be shared with the next engine; no automatic production migration.

@@ -1,6 +1,6 @@
 # Plaything handoff
 
-**Phase C is ready for listening; do not start Phase D.** In Sound Lab, choose **Runtime A/B → Full · one part** and try TRAP PLUCK and WARM PAD. The [measured full path](research/integrated-runtime.md#analog-phase-c) uses native gain and no Dry quarter-gain pad. Stop audio to change preset, and press **Esc** to stop and clear held notes. The [captured bank and Dry A/B](research/integrated-runtime.md#analog-phases-a-and-b) are still in place. Check in at every phase boundary; the [production change](decisions/015-plaything-native-runtime.md) remains proposed.
+**Phase D is ready for listening; do not start Phase E.** Sound Lab **Runtime A/B → Dry · one part / Full · one part** offers all 22 SLOOP ANALOG presets plus browser INIT. Start with 808 DIRTY and ACID 303 for bass articulation, then WOBBLE and PAN FLUTE for modulation. The [scripted bank check](research/integrated-runtime.md#analog-phase-d) matched Dry and Full. Andy liked Phase C. Presets’ Matched boost explains the apparent level difference. Full now has **Raw / Matched** using the same preset and saved trims as Presets. Live preset selection swaps both histories and replays held notes without stopping audio; old returns are cut. Stop only to change graphs. **Esc** stops and clears held notes. The three-part mixed-engine Dry comparison is still separate. Check in at every phase boundary; the [production change](decisions/015-plaything-native-runtime.md) remains proposed.
 
 ## Before touching the checkout
 
