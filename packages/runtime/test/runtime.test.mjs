@@ -272,3 +272,68 @@ test("worklet and offline renderer agree over successive quanta", async () => {
     { status: "stale", part: 2, generation: 2, frame: 512 },
   ]);
 });
+
+const analog = (preset) => ({ type: "replace", engine: "analog", preset });
+
+test("qualified ANALOG selections survive other slot changes and resets", () => {
+  const fresh = new Renderer(module);
+  const r = new Renderer(module);
+  send(fresh, 0, analog(194));
+  send(fresh, 0, on);
+  const expected = block(fresh, 512).taps[0];
+  assert.ok(!silent(expected));
+  send(r, 1, analog(11));
+  send(r, 1, on);
+  send(r, 2, on); // LOOM remains independent.
+  const together = block(r, 512).taps;
+  assert.ok(!silent(together[1]) && !silent(together[2]));
+  send(r, 1, reset);
+  send(r, 0, analog(194));
+  send(r, 0, on);
+  assert.deepEqual(block(r, 512).taps[0], expected);
+  send(r, 0, reset);
+  send(r, 0, on);
+  assert.deepEqual(block(r, 512).taps[0], expected);
+});
+
+test("qualified rejection preserves sounding state, queue and partial block", () => {
+  const r = new Renderer(module);
+  const control = new Renderer(module);
+  for (const renderer of [r, control]) {
+    send(renderer, 0, analog(194));
+    send(renderer, 0, on);
+    send(renderer, 0, { ...off, frame: 128 });
+  }
+  assert.deepEqual(block(r, 41), block(control, 41));
+  const generation = r.generation(0);
+  for (const event of [
+    analog(-1),
+    analog(1.5),
+    analog(2 ** 32),
+    analog(999999),
+    { ...analog(11), engine: "loom" },
+    { ...analog("194") },
+    { type: "brightness", value: 80 },
+  ]) {
+    assert.equal(r.apply({ ...event, part: 0, generation }), "invalid");
+    assert.equal(r.generation(0), generation);
+  }
+  assert.deepEqual(block(r, 500), block(control, 500));
+  send(r, 0, edit);
+});
+
+test("qualified ANALOG identity survives overflow reset", () => {
+  const r = new Renderer(module);
+  const fresh = new Renderer(module);
+  send(r, 0, analog(194));
+  send(fresh, 0, analog(194));
+  send(r, 0, on);
+  block(r, 64);
+  for (let i = 0; i < 128; ++i) send(r, 0, { ...on, frame: 192 });
+  const generation = r.generation(0);
+  assert.equal(r.apply({ ...off, part: 0, generation }), "overflow-reset");
+  assert.equal(r.generation(0), generation + 1);
+  send(r, 0, on);
+  send(fresh, 0, on);
+  assert.deepEqual(block(r, 512).taps[0], block(fresh, 512).taps[0]);
+});

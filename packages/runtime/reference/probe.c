@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Pinned SLOOP voice bus for offline checks and Sound Lab dry comparisons. */
 #include "app/presets.h"
+#include "browser/reference.h"
 #include <string.h>
 
 static gb_sound sound;
@@ -16,12 +17,17 @@ void init(int preset)
     memset(output, 0, sizeof output);
     gb_blocks = 0;
     snd_init(&sound, fx, 0);
-    if (preset < 0 || preset > 1) __builtin_trap();
-    const char *name = preset == 0 ? "TRAP PLUCK" : "WARM PAD";
-    int i = 0;
-    while (i < gb_npresets && strcmp(gb_presets[i].name, name) != 0) ++i;
-    if (i == gb_npresets) __builtin_trap();
-    preset_apply(&sound, 0, i);
+    if (preset == 3) {
+        /* Browser INIT is not the native gb_patch_default fallback. */
+        reference_patch(&sound.trk[0].patch);
+    } else {
+        if (preset < 0 || preset > 2) __builtin_trap();
+        const char *name = preset == 0 ? "TRAP PLUCK" : preset == 1 ? "WARM PAD" : "SYN BRASS";
+        int i = 0;
+        while (i < gb_npresets && strcmp(gb_presets[i].name, name) != 0) ++i;
+        if (i == gb_npresets) __builtin_trap();
+        preset_apply(&sound, 0, i);
+    }
     sm_jump(&sound.trk[0].send_cho, 0);
     sm_jump(&sound.trk[0].send_dly, 0);
     sm_jump(&sound.trk[0].send_rev, 0);

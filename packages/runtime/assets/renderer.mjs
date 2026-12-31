@@ -6,7 +6,8 @@ const midi = (n) => Number.isInteger(n) && n >= 0 && n <= 127;
 const validControl = (e, preset) =>
   (e.type === "on" && midi(e.note) && midi(e.velocity) && e.velocity > 0) ||
   (e.type === "off" && midi(e.note)) ||
-  (e.type === controls[preset] && midi(e.value));
+  (e.type === (typeof preset === "object" ? "cutoff" : controls[preset]) &&
+    midi(e.value));
 
 export class Renderer {
   #dsp;
@@ -52,7 +53,11 @@ export class Renderer {
   // Lifecycle changes apply at the next unrendered block. Do not discard a
   // partial output block: it also contains the other part's audio.
   #load(part, id) {
-    if (!this.#dsp.load(part, id)) return "invalid";
+    const loaded =
+      typeof id === "object"
+        ? this.#dsp.load_analog(part, id.preset)
+        : this.#dsp.load(part, id);
+    if (!loaded) return "invalid";
     this.#slots[part] = id;
     ++this.#generations[part];
     const queue = this.#queues[part];
@@ -78,6 +83,16 @@ export class Renderer {
       return "invalid";
     if (event.generation !== this.#generations[part]) return "stale";
     if (event.type === "replace" && event.frame === undefined) {
+      if (event.engine !== undefined) {
+        if (
+          event.engine !== "analog" ||
+          !Number.isInteger(event.preset) ||
+          event.preset < 0 ||
+          event.preset > 0xffffffff
+        )
+          return "invalid";
+        return this.#load(part, { preset: event.preset });
+      }
       const id = presets.indexOf(event.preset);
       return id < 0 ? "invalid" : this.#load(part, id);
     }

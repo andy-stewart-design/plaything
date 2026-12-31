@@ -1,6 +1,6 @@
 # Plaything handoff
 
-**First runtime milestone complete.** Andy reported no audible difference in [dry Runtime A/B](research/integrated-runtime.md#step-4-sound-lab-runtime-ab) on `runtime-poc` against `a57d920`. Andy liked the LOOM Knit `dusty pad` translation and noticed that Runtime A/B is quieter than the full engines. **Next: [complete SLOOP ANALOG](analog-plan.md)**, starting with the Raw reference and gain contract. The bank has 22 factory patches plus browser `INIT`. Full-chain work is planned, not implemented. The [production change](decisions/015-plaything-native-runtime.md) is proposed, not adopted. Sound Lab remains Andy's live test bench and reference for all three engines.
+**Phase C is ready for listening; do not start Phase D.** In Sound Lab, choose **Runtime A/B → Full · one part** and try TRAP PLUCK and WARM PAD. The [measured full path](research/integrated-runtime.md#analog-phase-c) uses native gain and no Dry quarter-gain pad. Stop audio to change preset, and press **Esc** to stop and clear held notes. The [captured bank and Dry A/B](research/integrated-runtime.md#analog-phases-a-and-b) are still in place. Check in at every phase boundary; the [production change](decisions/015-plaything-native-runtime.md) remains proposed.
 
 ## Before touching the checkout
 

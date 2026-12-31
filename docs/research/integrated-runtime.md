@@ -113,3 +113,26 @@ The fixed union pays for the largest part in every slot, so each additional slot
 - [Node tests](../../apps/sound-lab/test/runtime.test.mjs) exercised the built WASMs and actual processor with a stub port. Both stereo mixes and all three pairs of taps agreed exactly for a 60/64/67 chord at velocity 107, live cutoff and brightness edits, releases and panic. Replacing TRAP PLUCK with Rayon during MIDI 60 at velocity 81 matched a fresh attack while both untouched taps matched a control run.
 - In muted Chromium 153.0.8010.12, the production Vite build ran via intercepted HTTPS requests, using blob URLs for the bundled worklets. Checked signal on both sides, monitor gains for solo and mix, a held pitch through replacement, reload, panic, audio restart across modes and retaining a preset note. MIDI connection was simulated. The [step 3 timing](#cost-on-the-test-machine) excludes the three extra references and monitor graph.
 - **Listening report:** Andy described the three dry translations as sounding “like perfect translations to me” in Runtime A/B. No audible discrepancy reported. This is a listening judgement, not a claim of identical processed patches. Specific gestures, including whether Rayon hit its voice limit, weren't recorded. The known steal behavior remains a separate caveat.
+
+## ANALOG Phases A and B
+
+**Measured** against Plaything `e1b28c8`, SLOOP `74f5a83`, Emscripten 7.0.5-git and Node 24.21.0. See the [reproduction commands](../../packages/runtime/README.md#verify). The diagnostic browser renderer matches shipped PCM for all 22 factory ANALOG entries plus `INIT` in short cold and dirty-reload gestures. The diagnostic also compares captured patch fields and send targets across reloads; the shipped renderer independently verifies audio, not internal fields.
+
+Two fresh original renders matched exactly for the gain probe. At 44.1 kHz the 196,608-frame window includes MIDI 60 at velocity 96 from frames 1,024 to 45,056 and the subsequent decay. Peak / RMS across both channels:
+
+| Preset     | Voice bus       | Dry monitor × 0.25 | Post-track      | Browser Raw     |
+| ---------- | --------------- | ------------------ | --------------- | --------------- |
+| INIT       | .24349 / .04856 | .06087 / .01214    | .12052 / .02403 | .12052 / .02403 |
+| SUB BASS   | .15400 / .04791 | .03850 / .01198    | .07622 / .02371 | .07622 / .02371 |
+| TRAP PLUCK | .40514 / .02582 | .10128 / .00645    | .20053 / .01278 | .20053 / .01345 |
+| WARM PAD   | .13206 / .03042 | .03301 / .00761    | .06537 / .01506 | .09121 / .01761 |
+
+The linked limiter gain stayed at 1 in these single-note runs. Track level 0.7 and center pan pass about 0.495 of the voice bus to each channel; master 0.5 and mix gain 2 give unity net gain in this workload. That makes the native dry contribution about 5.9 dB above the lab's quarter-gain Dry monitor before returns. The sends raise RMS on the two wet presets; the pad's peak also rises. Full should match Raw at the same post-render Level without any quarter gain. This probe is not a hot chord or a tail-floor test.
+
+With the captured bank, the runtime matches the original pre-strip tap for **12,288 cold and 12,288 post-replacement frames per preset** for `TRAP PLUCK`, `WARM PAD`, `SYN BRASS` and browser `INIT`. Replacement uses a fresh original dry probe as the target (local reset, not running-rack replacement). Tests also check a LOOM neighbor stays independent through replacement. All **412,992** previous SLOOP dry frames per part still match exactly, as do the previous Rayon comparisons. Knit Dry A/B still passes. Unsupported voice settings reject before replacing the part; not all bank rows can run yet. No Full runtime was involved in these dry comparisons.
+
+## ANALOG Phase C
+
+**Measured** in the Phase C working tree against `e1b28c8`, SLOOP `74f5a83`, Emscripten 7.0.5-git and Node 24.21.0. At 44.1 kHz the [offline comparison](../../packages/runtime/reference/full-compare.mjs) matched **4,718,592 endpoint channel samples** exactly across 18 cold runs of 131,072 stereo frames each. Diagnostic builds also matched the voice and post-track taps. The tested cases include immediate and delayed factory attacks, silent and soft INIT, level/pan smoothing, each return alone, both factory send combinations, and reducing delay input to zero after the first repeat. The hot INIT chord reached the same linked limiter floor (0.509002) on both sides. The [Full worklet test](../../apps/sound-lab/test/full.test.mjs) uses both actual WASMs and includes linked edits, tempo, note release and panic.
+
+The shipped runtime uses 1 MiB fixed linear memory and one native rack, with 197,334 bytes reserved for the two FX memory arrays. Full retains the local eight-voice allocator, so the result does not establish reference allocation under pressure, edited insert or slicer coverage, multitrack parity, or browser render deadlines. Manual listening pending.

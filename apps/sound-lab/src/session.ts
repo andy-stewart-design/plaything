@@ -1,6 +1,7 @@
 import { createMemo, createSignal, onCleanup, createEffect } from "solid-js";
 import {
   startAudio,
+  fullPresets,
   recipes,
   type DryPatch,
   type Recipe,
@@ -67,6 +68,31 @@ export function createSession() {
   const [catalogSlot, setCatalogSlot] = createSignal<Slot>(0);
   const [runtimeMode, setRuntimeMode] = createSignal(false);
   const [side, setSide] = createSignal<Slot>(1);
+  const [fullMode, setFullModeValue] = createSignal(false);
+  const [fullPreset, setFullPresetValue] = createSignal(fullPresets[0]!);
+  const [fullDelayEdit, setFullDelayEdit] = createSignal<number | undefined>(
+    undefined,
+  );
+  const factoryDelay = () => fullPreset().delay;
+  const fullDelay = () => fullDelayEdit() ?? factoryDelay();
+  function setFullMode(value: boolean) {
+    if (starting() || live()) return;
+    setFullModeValue(value);
+  }
+  function setFullPreset(id: number) {
+    if (starting() || live()) return;
+    const preset = fullPresets.find((entry) => entry.id === id);
+    if (!preset) return;
+    setFullPresetValue(preset);
+    setFullDelayEdit(undefined);
+  }
+  function setFullDelay(value: number) {
+    if (!Number.isInteger(value) || value < 0 || value > 127 || starting())
+      return;
+    setFullDelayEdit(value === factoryDelay() ? undefined : value);
+    if (player?.kind === "full") player.delay(value);
+  }
+  const resetFullDelay = () => setFullDelay(factoryDelay());
   const [solo, setSolo] = createSignal<number | null>(0);
   const factory = (preset: Recipe) => ({ preset, value: recipes[preset] });
   const [parts, setParts] = createSignal<DryPatch[]>([
@@ -204,12 +230,12 @@ export function createSession() {
     if (starting()) return;
     const patch = factory(preset);
     setParts((all) => all.with(index, patch));
-    if (player && "loadPart" in player) player.loadPart(index, patch, sounding);
+    if (player?.kind === "dry") player.loadPart(index, patch, sounding);
   }
   function editPart(index: number, value: number) {
     if (starting()) return;
     setParts((all) => all.with(index, { ...all[index]!, value }));
-    if (player && "editPart" in player) player.editPart(index, value);
+    if (player?.kind === "dry") player.editPart(index, value);
   }
   function apply(target: Slot, next: Patch) {
     if (starting() || runtimeMode()) return;
@@ -217,7 +243,7 @@ export function createSession() {
     const updated: Pair = [...pair()];
     updated[target] = next;
     setPair(updated);
-    if (player && "replace" in player) {
+    if (player?.kind === "presets") {
       if (before.sound === next.sound) player.edit(target, before, next);
       else player.replace(target, next, sounding);
     }
@@ -249,12 +275,17 @@ export function createSession() {
     setActive([]);
   }
   function panic() {
+    if (runtimeMode() && fullMode()) {
+      if (player?.kind === "full") player.panic();
+      stop();
+      return;
+    }
     clear();
     if (!player) return;
-    if ("loadPart" in player) {
+    if (player.kind === "dry") {
       for (const [i, part] of parts().entries())
         player.loadPart(i, part, sounding);
-    } else {
+    } else if (player.kind === "presets") {
       player.replace(0, pair()[0], sounding);
       player.replace(1, pair()[1], sounding);
     }
@@ -307,7 +338,10 @@ export function createSession() {
         bpm(),
         failed,
         signal,
-        runtime ? parts() : undefined,
+        runtime && !fullMode() ? parts() : undefined,
+        runtime && fullMode()
+          ? { preset: fullPreset().id, delay: fullDelayEdit() }
+          : undefined,
       );
       clearTimeout(timeout);
       if (signal.aborted) return audio.close();
@@ -357,6 +391,13 @@ export function createSession() {
   onCleanup(stop);
   return {
     runtimeMode,
+    fullMode,
+    setFullMode,
+    fullPreset,
+    setFullPreset,
+    fullDelay,
+    setFullDelay,
+    resetFullDelay,
     switchMode,
     parts,
     loadPart,

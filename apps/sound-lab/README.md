@@ -23,7 +23,11 @@ The lab-wide **Tempo** sets synced rates for all three engines in both slots (40
 
 ## Runtime A/B
 
-This opt-in mode compares the [experimental runtime](../../packages/runtime/README.md) with original **dry** SLOOP and LOOM voices. Unlike **Raw** in Presets, both sides omit track effects, returns and master processing. There's no limiter or matching correction. Start quietly.
+This opt-in mode compares the [experimental runtime](../../packages/runtime/README.md) with the original engines. Start quietly.
+
+### Dry
+
+Unlike **Raw** in Presets, both sides omit track effects, returns and master processing. There’s no limiter or matching correction.
 
 1. Choose **Runtime A/B** and **Start audio**. B starts on **Solo 1 · TRAP PLUCK**. Play soft and hard attacks and switch with **1** (originals) and **2** (runtime). The switch only changes monitoring. Listen for a change in attack, level or release.
 2. Choose **Solo 2** for **WARM PAD**. Hold a chord, sweep Cutoff and listen to the width of the pulses. Then choose **Solo 3** for **rayon**, try different velocities and change Brightness during a note. Edits go to the same part on both sides. Repeated notes with long releases can exhaust Rayon's eight voices: listen for clicks because B steals immediately instead of fading.
@@ -34,6 +38,15 @@ For stereo, select **LOOM · dusty pad** in any part, solo it, hold one note and
 Switching between **Presets** and **Runtime A/B** restarts live audio and clears held notes. The regular A/B patches, unsaved edits, matching and library stay separate. Experimental settings last for this page session. All three fixtures use free rates, so the tempo slider has no audible effect here.
 
 The [comparison worklet](assets/runtime.mjs) receives gestures on one port. A uses a fresh original-engine instance per part. B uses one WASM instance for all three. The [monitor](src/audio.ts) selects the mix or one of three stereo taps on each side, with the same 0.25 per-part gain in solo and mix. The dry taps are the track bus before SLOOP's strip or LOOM's unbussed centered voices. This doesn't compare processed factory patches.
+
+### Full · one part
+
+With audio stopped, choose **Full · one part**, pick **TRAP PLUCK** or **WARM PAD**, then start audio at a low Level. **1** monitors the original SLOOP browser renderer and **2** monitors Plaything. Both keep running when inaudible. The post-render Level is the same as **Presets → Raw**, with no matching or Dry quarter gain.
+
+- **TRAP PLUCK:** play short high notes and switch during the repeats. Turn **Linked delay send** to zero while a repeat is audible; existing repeats should decay. **Reset send** restores the factory value.
+- **WARM PAD:** hold a low chord and switch during the swell and release. Listen for a loudness jump, a shift in stereo position, or a change in decay.
+
+Stop or press **Esc** before changing preset. Start again to reset both histories; held notes are not replayed. Full is a cold, single-part comparison, not a multitrack rack.
 
 ## Edit and compare
 

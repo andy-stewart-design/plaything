@@ -1,6 +1,6 @@
 # @plaything/runtime
 
-Private [runtime experiment](../../docs/runtime-plan.md), step 4. Two dry SLOOP ANALOG parts and one LOOM Rayon part share one worklet, one WASM instance and one stereo mix. Available in [Sound Lab Runtime A/B](../../apps/sound-lab/README.md#runtime-ab), not a public player or replacement for `@plaything/instrument`.
+Private [runtime experiment](../../docs/runtime-plan.md). The default two dry SLOOP ANALOG parts and one LOOM Rayon part share one worklet, one WASM instance and one stereo mix. Available in [Sound Lab Runtime A/B](../../apps/sound-lab/README.md#runtime-ab), not a public player or replacement for `@plaything/instrument`. The [ANALOG milestone](../../docs/analog-plan.md#completion-checklist) adds a captured bank and a single-part Full comparison for TRAP PLUCK and WARM PAD.
 
 ## Verify
 
@@ -12,7 +12,23 @@ pnpm --filter @plaything/runtime wasm      # explicitly rebuild assets/runtime.w
 pnpm --filter @plaything/runtime compare   # build temporary original-engine probes and compare
 ```
 
-The last two commands require clean pinned SLOOP and LOOM checkouts (including `vendor/fm1-loom/base`) and `emcc` on PATH. Comparison also needs Bash and Python 3 for LOOM's generated headers. Neither runs during app builds. [Comparison results and limits](../../docs/research/integrated-runtime.md#step-3-rayon-alongside-analog).
+The last two commands require clean pinned SLOOP and LOOM checkouts (including `vendor/fm1-loom/base`) and `emcc` on PATH. Comparison also needs Bash and Python 3 for LOOM's generated headers. Neither runs during app builds. [ANALOG comparison results and limits](../../docs/research/integrated-runtime.md#analog-phases-a-and-b).
+
+The longer reference audit is explicit. From the repository root, build the temporary diagnostic reactor, regenerate the captured header, and check gain and native PCM against the shipped reference:
+
+```sh
+scratch=$(mktemp -d)
+python3 -B packages/runtime/reference/build-full.py "$scratch/sloop.wasm"
+fnm exec --using=24 node packages/runtime/reference/bank.mjs "$scratch/sloop.wasm"
+fnm exec --using=24 node packages/runtime/reference/browser-full.mjs "$scratch/sloop.wasm"
+```
+
+`bank.mjs` writes `native/va-bank.h`; a rebuild at the same pin should leave that header unchanged. The regular `compare` command includes the Full PCM endpoint. To inspect pre-strip and post-track taps too, build the diagnostic runtime and compare it with the browser diagnostic above:
+
+```sh
+sh packages/runtime/build.sh --full-diagnostic "$scratch/runtime.wasm"
+fnm exec --using=24 node packages/runtime/reference/full-compare.mjs "$scratch/sloop.wasm" "$scratch/runtime.wasm"
+```
 
 ## Internal playback contract
 
@@ -34,15 +50,19 @@ Part 0 starts with `TRAP PLUCK`, part 1 with `WARM PAD`, part 2 with `rayon`, al
 - Each part has one keyboard owner and eight voices. ANALOG retriggers the same pitch in place and has eight extra steal tails with 96-frame fades. Rayon releases that pitch and starts a new voice. Both prefer older, released voices at capacity. **Rayon replaces a stolen voice immediately** instead of using LOOM's delayed start and steal fade; this may click under pressure.
 - Notes and live controls accept an optional absolute `frame` since startup. Round up to a 64-frame block boundary, FIFO within each boundary. Late or untimed commands target the next unrendered block. No sample-accurate message arrival guarantee. One 128-frame callback advances the timeline twice, not once per part. Global `{ type: "tempo", bpm: 120 }` sets 40–240 BPM for the shared clock; no current recipe uses tempo sync.
 - Replace any slot with `dusty pad` for LOOM Knit. Use `width` (0–127, default 100). [knit.c](native/knit.c) adapts four saws per note, six voices, LP24 and the free filter LFO from LOOM `052be23` without Tape or sends. [Shared voice math](native/loom_dsp.h) also serves Rayon. Retain the [NuSaw MIT notice](../../vendor/fm1-loom/LICENSING.md#L122-L144).
-- Untimed `reset` restores the current preset, `retire` leaves an empty slot and `replace` loads any of the three recipes, including across engines. Each requires the current part and generation, advances that generation and cancels its queued commands. An invalid replacement changes nothing. No change can erase already-rendered samples in a partial block.
+- Untimed `reset` restores the current preset, `retire` leaves an empty slot and `replace` loads a named fixture, including across engines. Offline callers can also replace with `{ type: "replace", part: 0, generation: 1, engine: "analog", preset: 194 }` (browser `INIT` at this pin). The qualified numeric ID is a SLOOP source ID, not a slot or a legacy recipe index. Only patches the current dry voice path supports can load; extra bank entries are not listed in the lab yet. Each lifecycle change requires the current part and generation, advances that generation and cancels its queued commands. An invalid replacement changes nothing. No change can erase already-rendered samples in a partial block.
 - The worklet replies to lifecycle changes and failures with `{ status, part, generation, frame }` (next unrendered frame). Use the new generation when addressing a reused slot. Stale, invalid and retired commands are rejected. Each part has its own 128-entry queue. When full, notes and control changes report `full`; a release instead resets just that part and reports `overflow-reset` so no pending note is left stuck.
-- The [offline comparison](reference/compare.mjs) calls `render(left, right, taps)` with caller-owned float buffers. Optional `taps` are three dry stereo pairs before summing. The mix uses 0.25 per part, even when solo. This leaves headroom but doesn't guarantee against clipping. No processed factory sound, mono modes, unison, glide or sequencing yet.
+- The [offline comparison](reference/compare.mjs) calls `render(left, right, taps)` with caller-owned float buffers. Optional `taps` are three unscaled dry stereo pairs before summing. The dry mix uses 0.25 per part and the lab applies the same attenuation when monitoring raw solos. This leaves headroom but doesn't guarantee against clipping. This coefficient does not belong in a native full-path comparison. No processed factory sound, mono modes, unison, glide or sequencing yet.
+
+## Full comparison internals
+
+A fresh instance runs one ANALOG part and one native rack. The runtime allocator supplies the pre-strip bus and the rack owns track control and smoothing. `snd_mix` advances the native clock and controls exactly once per block. Its output is converted from native 24-bit PCM without the Dry coefficient. The experimental build links the pinned `fx.c`, `master.c`, `trackfx.c`, `texture.c` and their initialization dependencies (`drum.c`, `drumkits.c`, `sample.c`); it does not load a sample bank or run the browser host, sequencer or original allocator in B. Native mixer statics are explicitly confined to one rack per instance. Full uses a fresh comparison on restart, not a hot-swapped rack. Optional stage taps compile out of the shipped asset.
 
 ## Source and build record
 
 The native adaptation and resulting WASM use SLOOP 3 `74f5a832059032be4c7ca046991bbf6dbd070312`, **GPL-3.0-only**. Retain the [license](../../vendor/sloop3-fm1/LICENSE), original source notices and matching source, changes and build instructions with any distribution. This private workspace is not a standalone source distribution.
 
-- [native/runtime.c](native/runtime.c) includes [engine/sound.c](../../vendor/sloop3-fm1/engine/sound.c) for patch defaults/ranges, `seg_k`, `mix32` and `env_run`. The linker discards unused code. The runtime adapts the polyphonic note lifecycle, local stealing, block-rate sine LFO, envelope, velocity accent, filter modulation and gain from that file. Each ANALOG part owns a `gb_track`, allocation age and bounded voices rather than a `gb_sound`, full registry or native mixer. The [TRAP PLUCK and WARM PAD rows](../../vendor/sloop3-fm1/app/preset_data.c#L19-L22) and [application rules](../../vendor/sloop3-fm1/app/presets.c#L40-L67) supply the fixed fixtures (gain 2.108 and 0.562 respectively, default trim 0 dB). Original sends are omitted. No generated preset bank or samples.
+- [native/runtime.c](native/runtime.c) includes [engine/sound.c](../../vendor/sloop3-fm1/engine/sound.c) for patch defaults/ranges, `seg_k`, `mix32` and `env_run`. The linker discards unused code. The runtime adapts the polyphonic note lifecycle, local stealing, block-rate sine LFO, envelope, velocity accent, filter modulation and gain from that file. Each ANALOG part owns a `gb_track`, allocation age and bounded voices rather than a `gb_sound`, full registry or native mixer. The [generated bank](native/va-bank.h) captures the 22 ANALOG factory presets compiled through the pinned [loader](../../vendor/sloop3-fm1/app/presets.c#L40-L73) plus browser `INIT`, with binary32 values and native IDs. Send targets are captured, not applied in Dry. No samples or full app registry are linked into the integrated runtime.
 - [build.sh](build.sh) compiles unmodified [va.c](../../vendor/sloop3-fm1/engine/va.c) and [common.c](../../vendor/sloop3-fm1/engine/common.c) with the vendor headers. It pins the checkout and lists all sources and flags. Both SLOOP compilations use the browser's `-O2 -std=c11 -ffp-contract=off -DSLOOP_BROWSER` math configuration, standalone reactor, 1 MiB fixed memory and no filesystem. Measured with Emscripten 7.0.5-git. Reserved memory is not a per-part cost.
 - [reference/probe.c](reference/probe.c) links the original engine, preset loader, bank and browser engine dependencies, including [Jacquard notices](../../vendor/sloop3-fm1/browser/LOOM-NOTICE.txt), **only** for comparison. It copies track 0 immediately after `snd_render_voices`, before calling `snd_mix` to advance the native block state. No processed output is compared. The offline comparison builds a temporary probe. The lab also builds this reference separately for the A side of Runtime A/B; it is never linked into the experimental runtime.
 

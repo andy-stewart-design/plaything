@@ -2,11 +2,13 @@ import worklet from "../assets/reference.mjs?worker&url";
 import sloop from "../assets/sloop.wasm?url";
 import loom from "../assets/loom.wasm?url";
 import peak from "../assets/peak.wasm?url";
+import full from "../assets/full.mjs?worker&url";
 import comparison from "../assets/runtime.mjs?worker&url";
 import drySloop from "../assets/dry-sloop.wasm?url";
 import dryLoom from "../assets/dry-loom.wasm?url";
 import runtime from "@plaything/runtime/assets/runtime.wasm?url";
-import { changes, type Patch } from "./patch";
+import { sounds } from "./catalog";
+import { changes, controls, type Patch } from "./patch";
 
 const urls = { sloop, loom, peak, drySloop, dryLoom, runtime };
 export const recipes = {
@@ -15,6 +17,14 @@ export const recipes = {
   rayon: 58,
   "dusty pad": 100,
 };
+export const fullPresets = sounds
+  .filter(({ key }) => key === "sloop:10" || key === "sloop:13")
+  .sort((a, b) => a.id - b.id)
+  .map((sound) => {
+    const delay = controls(sound).find(({ id }) => id === 17); // SLOOP delay send.
+    if (!delay) throw new Error(`Missing delay send for ${sound.name}`);
+    return { id: sound.id, name: sound.name, delay: delay.value };
+  });
 export type Recipe = keyof typeof recipes;
 export type DryPatch = { preset: Recipe; value: number };
 export type Slot = 0 | 1;
@@ -80,6 +90,7 @@ async function startComparison(
   });
   await ready;
   return {
+    kind: "dry" as const,
     monitor(side: Slot, level: number, solo: number | null) {
       const selected = 4 * side + (solo === null ? 0 : solo + 1);
       // Solo taps precede the runtime's fixed quarter-gain summing stage.
@@ -117,6 +128,7 @@ export async function startAudio(
   fail: (error: Error) => void,
   signal: AbortSignal,
   parts?: DryPatch[],
+  fullPatch?: { preset: number; delay?: number },
 ) {
   const context = new AudioContext({
     sampleRate: 44100,
@@ -125,6 +137,54 @@ export async function startAudio(
   const close = () => void context.close().catch(console.error);
   signal.addEventListener("abort", close, { once: true });
   try {
+    if (fullPatch) {
+      const [sloop, runtime] = await Promise.all([
+        compile("sloop", signal),
+        compile("runtime", signal),
+        context.resume(),
+        context.audioWorklet.addModule(full),
+      ]);
+      signal.throwIfAborted();
+      const node = new AudioWorkletNode(context, "lab-full", {
+        numberOfInputs: 0,
+        numberOfOutputs: 2,
+        outputChannelCount: [2, 2],
+        processorOptions: { modules: { sloop, runtime }, bpm, ...fullPatch },
+      });
+      const ready = whenReady(node, signal, fail);
+      const gains = [0, 1].map((i) => {
+        const gain = context.createGain();
+        gain.gain.value = 0;
+        node.connect(gain, i).connect(context.destination);
+        return gain.gain;
+      });
+      await ready;
+      return {
+        kind: "full" as const,
+        monitor(side: Slot, level: number) {
+          gains.forEach((gain, i) =>
+            gain.setTargetAtTime(
+              i === side ? level : 0,
+              context.currentTime,
+              0.003,
+            ),
+          );
+        },
+        tempo(bpm: number) {
+          node.port.postMessage({ type: "tempo", bpm });
+        },
+        note(pitch: number, velocity: number) {
+          node.port.postMessage({ type: "note", pitch, velocity });
+        },
+        delay(value: number) {
+          node.port.postMessage({ type: "delay", value });
+        },
+        panic() {
+          node.port.postMessage({ type: "panic" });
+        },
+        close,
+      };
+    }
     if (parts)
       return await startComparison(context, parts, signal, fail, close);
     const [sloop, loom, peak] = await Promise.all([
@@ -155,6 +215,7 @@ export async function startAudio(
     });
     await Promise.all(channels.map((channel) => channel.ready));
     return {
+      kind: "presets" as const,
       tempo(bpm: number) {
         for (const { node } of channels)
           node.port.postMessage({ type: "tempo", bpm });

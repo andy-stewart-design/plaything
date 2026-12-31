@@ -161,3 +161,77 @@ run("polyphony, stealing and pad PWM", ({ apply, compare, taps }) => {
   }
 });
 console.log(`Total: ${total} frames compared per part.`);
+total *= 2; // The original scenarios compare two parts per frame.
+
+// Cold qualified loads and replacement of an active, edited part must both
+// match a newly initialized original voice bus (not a gain-adjusted mix).
+for (const [id, name, selector] of [
+  [10, "TRAP PLUCK", 0],
+  [11, "SYN BRASS", 2],
+  [13, "WARM PAD", 1],
+  [194, "INIT", 3],
+]) {
+  const dirty = new Renderer(module);
+  const fresh = new Renderer(module);
+  const send = (r, event) =>
+    assert.equal(
+      r.apply({ ...event, part: 0, generation: r.generation(0) }),
+      "ok",
+    );
+  const buffer = () => [new Float32Array(64), new Float32Array(64)];
+  const out = [buffer(), buffer()];
+  const taps = [0, 1].map(() => Array.from({ length: 3 }, buffer));
+  send(dirty, { type: "on", note: 48, velocity: 120 });
+  send(dirty, { type: "cutoff", value: 17 });
+  for (let i = 0; i < 12; ++i) dirty.render(...out[0], taps[0]);
+  for (const r of [dirty, fresh])
+    send(r, { type: "replace", engine: "analog", preset: id });
+  const { exports: probe } = new WebAssembly.Instance(referenceModule);
+  probe._initialize();
+  probe.init(selector);
+  let frames = 0,
+    nonzero = false;
+  for (let block = 0; block < 192; ++block) {
+    const event =
+      block === 0
+        ? { type: "on", note: 60, velocity: 96 }
+        : block === 16
+          ? { type: "cutoff", value: 87 }
+          : block === 32
+            ? { type: "on", note: 67, velocity: 111 }
+            : block === 64
+              ? { type: "off", note: 60 }
+              : block === 80
+                ? { type: "off", note: 67 }
+                : null;
+    if (event) {
+      for (const r of [dirty, fresh]) send(r, event);
+      if (event.type === "on") probe.note_on(event.note, event.velocity);
+      else if (event.type === "off") probe.note_off(event.note);
+      else probe.cutoff(event.value);
+    }
+    for (let i = 0; i < 2; ++i) [dirty, fresh][i].render(...out[i], taps[i]);
+    const expected = new Float32Array(probe.memory.buffer, probe.render(), 128);
+    for (let n = 0; n < 64; ++n)
+      for (let ch = 0; ch < 2; ++ch) {
+        const y = expected[2 * n + ch];
+        nonzero ||= y !== 0;
+        for (let i = 0; i < 2; ++i) {
+          const x = taps[i][0][ch][n];
+          assert.ok(
+            Number.isFinite(x) && x === y,
+            `${name} ${i ? "cold" : "replacement"}: frame ${frames + n}, channel ${ch}: runtime ${x}, SLOOP ${y}`,
+          );
+        }
+      }
+    frames += 64;
+  }
+  assert.ok(nonzero, `${name}: reference was silent`);
+  total += frames * 2;
+  console.log(
+    `${name}: ${frames} cold and ${frames} post-replacement frames match the original dry bus.`,
+  );
+}
+console.log(
+  `Total including cold and replacement: ${total} part-renders compared.`,
+);

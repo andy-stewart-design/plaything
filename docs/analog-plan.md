@@ -1,6 +1,6 @@
 # Complete SLOOP ANALOG in the experimental runtime
 
-**Status: implementation plan, not a parity result or a production decision.** Baseline: Plaything `0f91bc5` on `runtime-poc`, SLOOP `74f5a832059032be4c7ca046991bbf6dbd070312`. This extends the [first dry milestone](runtime-plan.md). The [runtime investigation](research/integrated-runtime.md) records earlier measurements; [ADR 015](decisions/015-plaything-native-runtime.md) is still proposed. [Accepted production decisions](architecture.md) stand.
+**Status: Phase C is ready for Andy’s listening pass. Do not start Phase D yet.** Baseline: Plaything `0f91bc5` on `runtime-poc`, SLOOP `74f5a832059032be4c7ca046991bbf6dbd070312`. This extends the [first dry milestone](runtime-plan.md). The [reference and dry measurements](research/integrated-runtime.md#analog-phases-a-and-b) and the [Phase C results](research/integrated-runtime.md#analog-phase-c) apply only to the tested comparisons, not production. [ADR 015](decisions/015-plaything-native-runtime.md) is still proposed. [Accepted production decisions](architecture.md) stand.
 
 ## The listening test we want to pass
 
@@ -128,7 +128,7 @@ The diagram shows destinations, not permission to reorder the loops. Specificall
 
 ## 4. Implementation sequence
 
-Each step should be independently reviewable and leave the current dry comparison usable. These are **future changes**, not instructions to change production bindings or vendor pins.
+Each step should be independently reviewable and leave the current dry comparison usable. Pause and check in with Andy before starting the next phase. Do not change production bindings or vendor pins.
 
 ### A. Establish the full reference and capture the bank
 
@@ -280,9 +280,9 @@ Ask before starting a development or preview server. Keep browser smoke checks m
 
 ## Completion checklist
 
-- [ ] **A — Reference:** original Raw, load order, gain contract, inventory and probe equivalence verified.
-- [ ] **B — Data:** one prepared bank, stable identities and no regression to the first four dry recipes.
-- [ ] **C — First complete sound:** `TRAP PLUCK` and `WARM PAD` heard and measured through the actual returns, limiter and browser output.
+- [x] **A — Reference:** original Raw determinism, gain measurements, 22 + 1 inventory and diagnostic PCM equivalence for the tested gestures.
+- [x] **B — Data:** one prepared bank, stable identities and no regression to the first four dry recipes. Additional dry coverage for browser `INIT` and `SYN BRASS`; unimplemented voice features reject on load.
+- [ ] **C — First complete sound:** `TRAP PLUCK` and `WARM PAD` measured through the actual returns, limiter and browser output. Full A/B is implemented; Andy’s listening pass is pending.
 - [ ] **D — Factory bank:** all 22 factory patches plus `INIT` have dry and processed results, release coverage and explicit exceptions.
 - [ ] **E — Editable engine:** native control and optional strip coverage recorded, including options absent from factory data.
 - [ ] **F — Shared rack:** concurrent ANALOG parts, isolation, stereo, tail and replacement checks pass; mixed-engine dry path intact.
