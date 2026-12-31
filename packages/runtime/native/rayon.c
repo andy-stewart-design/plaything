@@ -4,17 +4,8 @@
  * instruments with extra operators, track inserts, sends or master.
  */
 #include "rayon_fm.h"
+#include "loom_dsp.h"
 #include <string.h>
-
-#define SR 44100.0f
-#define UNIT (1.0f / 127.0f)
-enum { OFF, ATTACK, DECAY, SUSTAIN, RELEASE };
-
-static float coefficient(int value)
-{
-    float seconds = 0.001f * fm_exp2f((float)value * UNIT * 13.2877124f);
-    return fm_expf(-6.9f * 16.0f / (seconds * SR));
-}
 
 void rayon_init(Rayon *r)
 {
@@ -58,48 +49,28 @@ void rayon_on(Rayon *r, int note, int velocity)
     v->bright = -1.0f; /* The first chunk reads the knob directly, even after a same-block edit. */
     v->age = r->age++;
     v->stage = ATTACK;
-    v->freq = fm_minf(18000.0f, 440.0f * fm_exp2f((float)(note - 69) * (1.0f / 12.0f)));
+    v->freq = frequency(note);
     v->note = note;
 
     /* LP12, resonance 0, neutral filter envelope. No pitch modulation or
      * cutoff edits on this fixture, so the coefficients stay fixed. */
     float oct = 110.0f * (8.64385619f / 127.0f) + 64.0f * UNIT * (float)(note - 60) * (1.0f / 12.0f);
-    float hz = fm_clampf(50.0f * fm_exp2f(oct), 50.0f, 20000.0f);
-    float g = fm_tanf(FM_PI * fm_minf(hz, 0.45f * SR) * (1.0f / SR));
+    float g = filter_g(oct);
     v->a1 = 1.0f / (1.0f + g * (g + 2.0f));
     v->a2 = g * v->a1;
     v->a3 = g * v->a2;
-    float volume = 87.0f * UNIT;
-    float vg = (0.25f + 0.75f * v->velocity * v->velocity) * (volume * volume * (100.0f / 127.0f));
-    v->target_gain = 0.70710678f * vg;
+    v->target_gain = voice_gain(v->velocity, 87);
 }
 
 /* Factory amplitude envelope (0, 94, 0, 70). Step every 16 frames, then
  * interpolate the amplitude and the smoothed channel gains over that span. */
 static void subblock(RayonVoice *v, const float *x, float *out)
 {
-    switch (v->stage) {
-    case ATTACK:
-        v->amp += 16.0f / (0.001f * SR);
-        if (v->amp >= 1.0f) { v->amp = 1.0f; v->stage = DECAY; }
-        break;
-    case DECAY:
-        v->amp *= coefficient(94);
-        if (v->amp <= 0.0001f) { v->amp = 0.0f; v->stage = SUSTAIN; }
-        break;
-    case RELEASE:
-        v->amp *= coefficient(70);
-        if (v->amp < 0.0001f) { v->amp = 0.0f; v->stage = OFF; }
-        break;
-    }
+    envelope(&v->stage, &v->amp, 0, 94, 0, 70);
     float es = (v->amp - v->amp_cur) * (1.0f / 16.0f);
     float gs = (v->target_gain - v->gain) * (0.35f / 16.0f);
     for (int i = 0; i < 16; ++i) {
-        float t3 = x[i] - v->f1;
-        float t1 = v->a1 * v->f0 + v->a2 * t3;
-        float t2 = v->f1 + v->a2 * v->f0 + v->a3 * t3;
-        v->f0 = 2.0f * t1 - v->f0;
-        v->f1 = 2.0f * t2 - v->f1;
+        float t2 = lowpass(x[i], &v->f0, &v->f1, v->a1, v->a2, v->a3);
         v->amp_cur += es;
         v->gain += gs;
         float y = t2 * v->amp_cur * v->gain;
@@ -117,8 +88,7 @@ void rayon_render(Rayon *r, float *out)
         RayonVoice *v = &r->voices[i];
         if (v->stage == OFF) continue;
         float target = (float)r->brightness * UNIT;
-        float d = target - v->bright;
-        v->bright = v->bright < 0.0f || fm_fabsf(d) < 0.002f ? target : v->bright + d * 0.13f;
+        v->bright = v->bright < 0.0f ? target : glide(v->bright, target);
         rayon_fm_prepare(&v->fm, v->freq, v->velocity, v->bright, 0.0f, 0.0f,
                          70.0f * UNIT, fall, 30.0f * UNIT, 50.0f * UNIT);
         float x[64];

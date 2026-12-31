@@ -12,13 +12,15 @@ fi
 case "$#" in
   0)
     out=assets/runtime.wasm
-    exports='["_load","_note_on","_note_off","_cutoff","_brightness","_tap","_render"]'
+    exports='["_load","_note_on","_note_off","_cutoff","_brightness","_width","_tap","_render"]'
     . ./loom.sh
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT
-    # Only the extracted voice needs LOOM's math headers.
-    emcc -O2 -std=gnu11 -ffp-contract=off -DPLAT_HOST -I"$base" -c native/rayon.c -o "$tmp/rayon.o"
-    set -- native/runtime.c "$v/engine/va.c" "$v/engine/common.c" "$tmp/rayon.o"
+    # Only the extracted LOOM voices need the base math headers.
+    for voice in rayon knit; do
+      emcc -O2 -std=gnu11 -ffp-contract=off -DPLAT_HOST -I"$base" -c "native/$voice.c" -o "$tmp/$voice.o"
+    done
+    set -- native/runtime.c "$v/engine/va.c" "$v/engine/common.c" "$tmp/rayon.o" "$tmp/knit.o"
     ;;
   2)
     [ "$1" = --reference ] || exit 2

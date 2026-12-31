@@ -1,11 +1,12 @@
 // Internal bridge shared by the worklet and the offline dry-bus checks.
 const block = 64;
-const presets = ["TRAP PLUCK", "WARM PAD", "rayon"];
+export const presets = ["TRAP PLUCK", "WARM PAD", "rayon", "dusty pad"];
+export const controls = ["cutoff", "cutoff", "brightness", "width"];
 const midi = (n) => Number.isInteger(n) && n >= 0 && n <= 127;
 const validControl = (e, preset) =>
   (e.type === "on" && midi(e.note) && midi(e.velocity) && e.velocity > 0) ||
   (e.type === "off" && midi(e.note)) ||
-  (e.type === (preset === "rayon" ? "brightness" : "cutoff") && midi(e.value));
+  (e.type === controls[preset] && midi(e.value));
 
 export class Renderer {
   #dsp;
@@ -88,7 +89,7 @@ export class Renderer {
 
     const frame = event.frame === undefined ? this.#nextFrame : event.frame;
     if (
-      !validControl(event, presets[this.#slots[part]]) ||
+      !validControl(event, this.#slots[part]) ||
       !Number.isSafeInteger(frame) ||
       frame < 0
     )
@@ -123,8 +124,7 @@ export class Renderer {
         events[queue.count] = undefined;
         if (e.type === "on") this.#dsp.note_on(part, e.note, e.velocity);
         else if (e.type === "off") this.#dsp.note_off(part, e.note);
-        else if (e.type === "brightness") this.#dsp.brightness(part, e.value);
-        else this.#dsp.cutoff(part, e.value);
+        else this.#dsp[e.type](part, e.value);
       }
     }
     this.#read =

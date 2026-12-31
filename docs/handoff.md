@@ -1,6 +1,6 @@
 # Plaything handoff
 
-**Next: step 4 of the [integrated runtime experiment](runtime-plan.md).** The [private runtime](../packages/runtime/README.md) passed the [three-part dry comparisons](research/integrated-runtime.md#step-3-rayon-alongside-analog) on `runtime-poc` against `1def28c`. The [production change](decisions/015-plaything-native-runtime.md) is proposed, not adopted. Sound Lab remains Andy's live test bench and reference for all three engines.
+**First runtime milestone complete.** Andy reported no audible difference in [dry Runtime A/B](research/integrated-runtime.md#step-4-sound-lab-runtime-ab) on `runtime-poc` against `a57d920`. Next: listen to LOOM Knit `dusty pad` in Runtime A/B, solo a single note and sweep Width 100 → 0 → 100. Both dry channels matched the pinned reference in Node; no listening verdict yet. The [production change](decisions/015-plaything-native-runtime.md) is proposed, not adopted. Sound Lab remains Andy's live test bench and reference for all three engines.
 
 ## Before touching the checkout
 
@@ -22,7 +22,7 @@ for d in vendor/*; do git -C "$d" status -sb -uall; done
 ## Current direction
 
 - Keep browsing, A/B, live keyboard, touch and MIDI, fixed matching, annotations, native editing and variations. **Don't bring back sequencing, capture or a separate effects comparison workflow.** Andy plays the sounds himself.
-- Add opt-in Sound Lab monitoring for the three-part runtime in B, keeping the original reference in A. Start with dry comparisons, not a claim of processed preset parity. Rayon currently replaces stolen voices without a fade. Keep the current instrument and Sound Lab references working. Don't build the entire modulation system or replace the sequencer first.
+- Use **Runtime A/B**: A is three original dry voices in separate WASM instances; B is three parts in one runtime. Compare each solo, then **Hear mix**. Listen for differences on held edits, releases and replacement. This is not processed preset parity. Rayon currently replaces stolen voices without a fade. Keep the current instrument and Sound Lab references working. Don't build the entire modulation system or replace the sequencer first.
 - For listening, see the [native control audit and guides](research/sound-lab-controls.md). The persistent live effects rack for the monitored instrument remains future work. Preserve existing sound processing and bypasses. Sharing code doesn't require sharing state or moving an effect to a different point in the signal path. In Plaything, distinguish sound-owned processing, user-added track inserts and shared returns with individual sends. No production routing API is settled.
 - Treat the lab UI and audition wiring as disposable. Keep DSP, parameter metadata and native control paths usable independently of that UI. Follow the [production boundary](#production-boundary) below.
 

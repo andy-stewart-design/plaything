@@ -21,6 +21,20 @@ Use localhost or HTTPS with AudioWorklet and WebAssembly. Normal use and builds 
 
 The lab-wide **Tempo** sets synced rates for all three engines in both slots (40–240 BPM, default 120). It is saved locally when browser storage is available, independently of presets. On PEAK it drives synced LFOs, delay and the patch arpeggiator. This is not a transport or phase synchronization: the slots need not align, and LOOM Pump still needs triggers the lab does not provide.
 
+## Runtime A/B
+
+This opt-in mode compares the [experimental runtime](../../packages/runtime/README.md) with original **dry** SLOOP and LOOM voices. Unlike **Raw** in Presets, both sides omit track effects, returns and master processing. There's no limiter or matching correction. Start quietly.
+
+1. Choose **Runtime A/B** and **Start audio**. B starts on **Solo 1 · TRAP PLUCK**. Play soft and hard attacks and switch with **1** (originals) and **2** (runtime). The switch only changes monitoring. Listen for a change in attack, level or release.
+2. Choose **Solo 2** for **WARM PAD**. Hold a chord, sweep Cutoff and listen to the width of the pulses. Then choose **Solo 3** for **rayon**, try different velocities and change Brightness during a note. Edits go to the same part on both sides. Repeated notes with long releases can exhaust Rayon's eight voices: listen for clicks because B steals immediately instead of fading.
+3. Choose **Hear mix**. While holding a chord, replace one part with a different engine. Only that part should restart. **Reload** restores that part's factory values and replays held pitches. **Esc** clears all voices, keeping edits. All three parts always receive notes, even in solo.
+
+For stereo, select **LOOM · dusty pad** in any part, solo it, hold one note and sweep **Width** from 100 to 0 and back. The dry Knit voice keeps its filter LFO but excludes Tape (including pitch wow) and reverb.
+
+Switching between **Presets** and **Runtime A/B** restarts live audio and clears held notes. The regular A/B patches, unsaved edits, matching and library stay separate. Experimental settings last for this page session. All three fixtures use free rates, so the tempo slider has no audible effect here.
+
+The [comparison worklet](assets/runtime.mjs) receives gestures on one port. A uses a fresh original-engine instance per part. B uses one WASM instance for all three. The [monitor](src/audio.ts) selects the mix or one of three stereo taps on each side, with the same 0.25 per-part gain in solo and mix. The dry taps are the track bus before SLOOP's strip or LOOM's unbussed centered voices. This doesn't compare processed factory patches.
+
 ## Edit and compare
 
 1. Search for LOOM **dusty pad** in A. Open **Edit A**, then **Copy to B**. This copies the current patch and switches monitoring to B. Lower **Monitor Level**, hold a note and move **Width** to zero. Compare with **1** / **2**, then try **Voices** (copies _within_ each note). On **juno pad**, try bypassing the Juno insert instead. A nonzero LOOM octave appears on the slot card.
@@ -50,7 +64,7 @@ The editor exposes a selection of native parameters, not every modulation, routi
 
 ## How it runs
 
-- The lab creates one 44.1 kHz context, compiles three modules and starts two independent [processors](assets/reference.mjs). They receive the same note events; the [monitor](src/audio.ts) fades between their stereo outputs. Messages are not guaranteed to land on the same sample. Loading a different preset replaces only its instance, not the other slot's clock or DSP.
+- In Presets mode the lab creates one 44.1 kHz context, compiles three modules and starts two independent [processors](assets/reference.mjs). They receive the same note events; the [monitor](src/audio.ts) fades between their stereo outputs. Messages are not guaranteed to land on the same sample. Loading a different preset replaces only its instance, not the other slot's clock or DSP.
 - SLOOP uses the [packaged renderer](../../packages/instrument/assets/worklet.mjs) with a [lab build of the same browser adapter](native/sloop.c), with native track level 0.7 and master 1, so the comparison gain is **after** its limiter. This is a deliberate internal dependency of this lab, not a public API. [Phase 1](../../docs/research/sound-lab.md) used `Plaything.create()`, which owns its context and destination.
 - LOOM and PEAK use [independent C hosts](native/). LOOM renders its native 256 frames across two 128-frame browser quanta. PEAK runs its eight-voice configuration serially and disables arp latch so key-up releases the sound. The [sound inventory](../../docs/research/sound-inventory.md) describes the differences to listen for.
 
@@ -84,11 +98,20 @@ pnpm --filter sound-lab references:build
 
 Or set `LOOM_INCLUDE` and `PEAK_INCLUDE` to the `include/` directories from their respective pinned `fm1-base` revisions. They are **not** interchangeable. The scripts regenerate the three lab WASM assets only. To rebuild just SLOOP, run `python3 apps/sound-lab/native/build-sloop.py` from the root. It uses the pinned browser build inputs, sample bank and adapter without changing the vendor checkout or production assets. Keep the packaged worklet and factory metadata at the same firmware revision. To rebuild just PEAK, run `bash apps/sound-lab/native/build-peak.sh` from the root. The [PEAK build patch](native/peak-patch.py) inserts bypass checks after modulation in temporary source copies, not in the checkout.
 
+To rebuild the **Runtime A/B** assets separately, use the clean pinned SLOOP and LOOM checkouts including LOOM's nested base (not a header override):
+
+```sh
+sh apps/sound-lab/native/build-dry.sh  # original engines for A
+pnpm --filter @plaything/runtime wasm # integrated B
+pnpm --filter @plaything/runtime compare
+pnpm --filter sound-lab test
+```
+
 After a host, control or bank change, run `pnpm --filter sound-lab controls` to regenerate `assets/controls.json` from the initialized references and packaged SLOOP metadata. This needs no native probes. Update the revision in [patch.ts](src/patch.ts) before reassigning a parameter ID or changing its meaning. Keep these files, the vendor pins, [sound IDs](assets/catalog.json) and [notices](public/NOTICES.txt) in sync. Normal builds never rebuild firmware.
 
 ## Distribution
 
-Local research only for now. The Vite build includes [firmware credits](public/NOTICES.txt) and the four instrument notices, not a source archive. Before sharing binaries, supply version-matched source alongside them, including the pinned firmware and base headers, generator inputs, [empty LOOM sample metadata](../../docs/research/loom/samples.h), lab hosts and build scripts. The linked LOOM module is GPL-3.0-only even without the sample bank; see its [licensing inventory](../../vendor/fm1-loom/LICENSING.md). PEAK is MPL-2.0. Retain the covered source, licenses and attribution; verify provenance before distribution.
+Local research only for now. The Vite build includes [firmware credits](public/NOTICES.txt) and the four instrument notices, not a source archive. Before sharing binaries, supply version-matched source alongside them, including the pinned firmware and base headers, generator inputs, [empty LOOM sample metadata](../../docs/research/loom/samples.h), lab hosts, [runtime sources](../../packages/runtime/README.md#source-and-build-record) and build scripts. The linked LOOM module is GPL-3.0-only even without the sample bank; see its [licensing inventory](../../vendor/fm1-loom/LICENSING.md). PEAK is MPL-2.0. Retain the covered source, licenses and attribution; verify provenance before distribution.
 
 ### SLOOP Slicer
 

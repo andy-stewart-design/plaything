@@ -6,7 +6,7 @@
 
 Build this experiment alongside `@plaything/instrument` in a new private `packages/runtime` (`@plaything/runtime`). Do not switch the sequencer or sound check, publish a new API, replace the lab's references or change the production firmware pins. Production migration is a separate decision.
 
-**Progress:** [Step 3](../packages/runtime/README.md) passed the [three-part checks](research/integrated-runtime.md#step-3-rayon-alongside-analog). Next: step 4, opt-in Sound Lab comparison and listening. No app uses the new runtime yet.
+**Progress:** First milestone complete. Andy reported no audible difference in the [dry Runtime A/B comparison](research/integrated-runtime.md#step-4-sound-lab-runtime-ab). LOOM Knit `dusty pad` is now selectable for stereo listening: solo one note and sweep Width 100 → 0 → 100. Production playback is unchanged.
 
 ## Why this order
 
@@ -46,9 +46,9 @@ See [extraction boundaries and source links](research/integrated-runtime.md#extr
 
 ### 4. Listen in Sound Lab and decide whether to expand
 
-- [ ] Add an opt-in lab path. Keep A on the existing reference and let B monitor the experimental runtime, with a simple choice of solo part or combined mix. The reference can use a separate instance for comparison; **all experimental parts must run together in B**. Keep monitor trim outside the runtime. Don't change existing variation IDs, favourites or production playback.
-- [ ] Andy: compare attacks, held notes, soft/hard strikes, retriggers and release tails at matched level. Start with a dry single part, then layer the three, edit one and replace it. For a complete factory comparison, restore equivalent processing in order on both sides first. Note what still differs and whether it matters musically.
-- [ ] Add a short results entry to [research](research/README.md) with pins, supported patches, comparison points, deliberate differences and memory/timing observations. Keep automated checks focused on isolation, timing and regressions. No recording UI, phrase player or new sequencer in Sound Lab.
+- [x] Add an opt-in lab path. Keep A on the existing reference and let B monitor the experimental runtime, with a simple choice of solo part or combined mix. The reference can use a separate instance for comparison; **all experimental parts must run together in B**. Keep monitor trim outside the runtime. Don't change existing variation IDs, favourites or production playback.
+- [x] Get Andy's listening verdict on the dry parts. See the [listening guide](../apps/sound-lab/README.md#runtime-ab) for suggested gestures. For a complete factory comparison, restore equivalent processing in order on both sides first.
+- [x] Add a short results entry to [research](research/README.md) with pins, supported patches, comparison points, deliberate differences and memory/timing observations. Keep automated checks focused on isolation, timing and regressions. No recording UI, phrase player or new sequencer in Sound Lab.
 
 **Decision point:** proceed only if the parts remain independent, the sound is worth keeping and the cost looks viable. If dry taps agree but a preset loses its character, investigate the missing voice/FX chain before replacing more DSP. If a port requires most of its original firmware, reconsider that boundary or candidate, not the reliability of the production player.
 

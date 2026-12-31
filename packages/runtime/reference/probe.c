@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Offline reference for the pinned SLOOP voice bus, not a playback host. */
+ * Pinned SLOOP voice bus for offline checks and Sound Lab dry comparisons. */
 #include "app/presets.h"
 #include <string.h>
 

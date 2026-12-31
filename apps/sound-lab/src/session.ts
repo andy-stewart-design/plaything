@@ -1,5 +1,12 @@
 import { createMemo, createSignal, onCleanup, createEffect } from "solid-js";
-import { startAudio, type Pair, type Slot } from "./audio";
+import {
+  startAudio,
+  recipes,
+  type DryPatch,
+  type Recipe,
+  type Pair,
+  type Slot,
+} from "./audio";
 import { sounds, type Sound } from "./catalog";
 import { connectMidi } from "./midi";
 import {
@@ -57,8 +64,20 @@ export function createSession() {
     { sound: initial("loom:35"), edits: {} },
     { sound: initial("peak:118"), edits: {} },
   ]);
-  const [slot, setSlot] = createSignal<Slot>(0);
-  const patch = () => pair()[slot()];
+  const [catalogSlot, setCatalogSlot] = createSignal<Slot>(0);
+  const [runtimeMode, setRuntimeMode] = createSignal(false);
+  const [side, setSide] = createSignal<Slot>(1);
+  const [solo, setSolo] = createSignal<number | null>(0);
+  const factory = (preset: Recipe) => ({ preset, value: recipes[preset] });
+  const [parts, setParts] = createSignal<DryPatch[]>([
+    factory("TRAP PLUCK"),
+    factory("WARM PAD"),
+    factory("rayon"),
+  ]);
+  const slot = () => (runtimeMode() ? side() : catalogSlot());
+  const setSlot = (target: Slot) =>
+    runtimeMode() ? setSide(target) : setCatalogSlot(target);
+  const patch = () => pair()[catalogSlot()];
   const current = createMemo(() => patch().sound);
   const parameters = createMemo(() => controls(current(), patch().edits));
   const [variations, setVariations] = createSignal(loadVariations());
@@ -131,12 +150,17 @@ export function createSession() {
   const trim = (sound: Sound) =>
     (measured[sound.key] ?? 0) + (library()[sound.key]?.trim ?? 0);
   const gain = createMemo(
-    () => (volume() / 100) * (matching() ? 10 ** (trim(current()) / 20) : 1),
+    () =>
+      (volume() / 100) *
+      (!runtimeMode() && matching() ? 10 ** (trim(current()) / 20) : 1),
   );
   createEffect(
-    () => (live() ? { slot: slot(), level: gain(), sound: current() } : null),
+    () =>
+      live()
+        ? { slot: slot(), level: gain(), sound: current(), solo: solo() }
+        : null,
     (mix) => {
-      if (mix) player?.monitor(mix.slot, mix.level);
+      if (mix) player?.monitor(mix.slot, mix.level, mix.solo);
     },
   );
 
@@ -176,14 +200,27 @@ export function createSession() {
   function releaseAll() {
     for (const id of held.keys()) release(id);
   }
-  function apply(target: Slot, next: Patch) {
+  function loadPart(index: number, preset: Recipe) {
     if (starting()) return;
+    const patch = factory(preset);
+    setParts((all) => all.with(index, patch));
+    if (player && "loadPart" in player) player.loadPart(index, patch, sounding);
+  }
+  function editPart(index: number, value: number) {
+    if (starting()) return;
+    setParts((all) => all.with(index, { ...all[index]!, value }));
+    if (player && "editPart" in player) player.editPart(index, value);
+  }
+  function apply(target: Slot, next: Patch) {
+    if (starting() || runtimeMode()) return;
     const before = pair()[target];
     const updated: Pair = [...pair()];
     updated[target] = next;
     setPair(updated);
-    if (before.sound === next.sound) player?.edit(target, before, next);
-    else player?.replace(target, next, sounding);
+    if (player && "replace" in player) {
+      if (before.sound === next.sound) player.edit(target, before, next);
+      else player.replace(target, next, sounding);
+    }
   }
   function load(next: Patch, target = slot()) {
     if (starting()) return;
@@ -214,9 +251,14 @@ export function createSession() {
   function panic() {
     clear();
     if (!player) return;
-    player.replace(0, pair()[0], sounding);
-    player.replace(1, pair()[1], sounding);
-    player.monitor(slot(), gain());
+    if ("loadPart" in player) {
+      for (const [i, part] of parts().entries())
+        player.loadPart(i, part, sounding);
+    } else {
+      player.replace(0, pair()[0], sounding);
+      player.replace(1, pair()[1], sounding);
+    }
+    player.monitor(slot(), gain(), solo());
   }
   function stop() {
     request?.abort();
@@ -229,7 +271,19 @@ export function createSession() {
     player = undefined;
     setState("off");
   }
-  async function toggle() {
+  async function switchMode(runtime: boolean) {
+    if (runtime === runtimeMode() || starting()) return;
+    const restart = live();
+    const reconnect = !!midi;
+    if (restart) stop();
+    setError("");
+    setRuntimeMode(runtime);
+    if (restart) {
+      await toggle(runtime);
+      if (reconnect && player) await toggleMidi();
+    }
+  }
+  async function toggle(runtime = runtimeMode()) {
     if (request) return stop();
     request = new AbortController();
     const { signal } = request;
@@ -248,7 +302,13 @@ export function createSession() {
       once: true,
     });
     try {
-      const audio = await startAudio(pair(), bpm(), failed, signal);
+      const audio = await startAudio(
+        pair(),
+        bpm(),
+        failed,
+        signal,
+        runtime ? parts() : undefined,
+      );
       clearTimeout(timeout);
       if (signal.aborted) return audio.close();
       player = audio;
@@ -296,6 +356,13 @@ export function createSession() {
   }
   onCleanup(stop);
   return {
+    runtimeMode,
+    switchMode,
+    parts,
+    loadPart,
+    editPart,
+    solo,
+    setSolo,
     pair,
     slot,
     setSlot,

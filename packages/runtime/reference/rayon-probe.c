@@ -28,32 +28,4 @@ void render(void) {
 float *reference_buffer(void) { return a; }
 float *extracted_buffer(void) { return b; }
 
-/* Independent factory comparison: one fresh, unbussed note. Sum voices
- * before the track strip, ignoring both send buffers and all project FX. */
-static synth_t synth;
-static uint8_t params[NTRK][NTP];
-static float dry[4][SY_CHUNK];
-
-void strike(int note, int velocity)
-{
-    int index = 0;
-    while (index < NPRESETS && strcmp(preset_nm(index), "rayon")) ++index;
-    if (index == NPRESETS) __builtin_trap();
-    sound_default(params[0], EG_RAYON);
-    preset_sound(params[0], index);
-    params[0][TP_LEVEL] = 100;
-    params[0][TP_PAN] = 64;
-    synth_init(&synth, params);
-    synth_note_on(&synth, 0, note, velocity, 0, 1);
-}
-void release(void) { synth_note_off(&synth, 0, 1); }
-void brightness(int value) { params[0][TP_E1] = value; }
-float *voice_tap(void)
-{
-    memset(dry, 0, sizeof dry);
-    synth_prepare(&synth, SY_CHUNK);
-    for (int i = 0; i < NVOICE; ++i)
-        if (v_sounding(&synth.v[i]))
-            voice_render(&synth, 0, i, dry[0], dry[1], dry[2], dry[3], SY_CHUNK, 0);
-    return dry[0];
-}
+#include "rayon-dry.c"

@@ -72,7 +72,11 @@ export function Browser({ session: s }: { session: Session }) {
     list()?.children[next]?.scrollIntoView({ block: "nearest" });
   }
   return (
-    <section class="browser" aria-label="Sound browser">
+    <section
+      class="browser"
+      aria-label="Sound browser"
+      hidden={s.runtimeMode()}
+    >
       <div class="mode browse-mode">
         <button
           aria-pressed={editing() ? "false" : "true"}

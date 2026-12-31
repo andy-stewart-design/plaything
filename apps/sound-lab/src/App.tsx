@@ -1,5 +1,6 @@
 import { createMemo, createSignal, For, onSettled } from "solid-js";
 import { Browser } from "./Browser";
+import { RuntimeMonitor, RuntimeParts } from "./Runtime";
 import { sources } from "./catalog";
 import { controls } from "./patch";
 import { createSession, type Session } from "./session";
@@ -172,7 +173,11 @@ function Notebook({ session: s }: { session: Session }) {
   const [tag, setTag] = createSignal("");
   const key = () => s.current().key;
   return (
-    <section class="notebook" aria-label="Preset notes">
+    <section
+      class="notebook"
+      aria-label="Preset notes"
+      hidden={s.runtimeMode()}
+    >
       <div class="row">
         <h2>
           {s.current().name} <span>· {sources[s.current().source]}</span>
@@ -249,6 +254,22 @@ export default function App() {
           <span>Plaything</span>
           <h1>Sound Lab</h1>
         </div>
+        <div class="mode lab-mode" role="group" aria-label="Listening mode">
+          <button
+            aria-pressed={s.runtimeMode() ? "false" : "true"}
+            disabled={s.starting()}
+            onClick={() => void s.switchMode(false)}
+          >
+            Presets
+          </button>
+          <button
+            aria-pressed={s.runtimeMode() ? "true" : "false"}
+            disabled={s.starting()}
+            onClick={() => void s.switchMode(true)}
+          >
+            Runtime A/B
+          </button>
+        </div>
         <div class="row power-controls">
           <label>
             Monitor Level <output>{s.volume()}%</output>
@@ -268,8 +289,10 @@ export default function App() {
       {s.error() && <p role="alert">{s.error()}. Try starting audio again.</p>}
       <div class="workspace">
         <Browser session={s} />
+        {s.runtimeMode() && <RuntimeParts session={s} />}
         <div class="workbench">
-          <section aria-label="Comparison">
+          {s.runtimeMode() && <RuntimeMonitor session={s} />}
+          <section aria-label="Comparison" hidden={s.runtimeMode()}>
             <div class="row">
               <h2>Compare</h2>
               <div class="mode">
@@ -361,7 +384,11 @@ export default function App() {
         </div>
       </div>
       <footer class="row">
-        <span>Notes, favourites and variations stay in this browser.</span>
+        <span>
+          {s.runtimeMode()
+            ? "Experimental · Part settings last until you reload the page."
+            : "Notes, favourites and variations stay in this browser."}
+        </span>
         <a href="./NOTICES.txt" target="_blank" rel="noreferrer">
           Firmware credits
         </a>
