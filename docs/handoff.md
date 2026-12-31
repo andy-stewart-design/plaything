@@ -1,10 +1,10 @@
 # Plaything handoff
 
-**Sound Lab is a live test bench for Andy.** The aim is to play sounds, understand and edit what makes them move, and try reusable effects. The [native control audit](research/sound-lab-controls.md) describes the Phase 3 baseline. All three engines now have native modulation controls. Try the [PEAK listening guide](research/sound-lab-controls.md#peak-listening-guide). The shared effects rack hasn't been started.
+**Next: the [integrated runtime experiment](runtime-plan.md).** Read the [source investigation](research/integrated-runtime.md) first. No runtime code or new package yet. The [production change](decisions/015-plaything-native-runtime.md) is proposed, not adopted. Sound Lab remains Andy's live test bench and reference for all three engines.
 
 ## Before touching the checkout
 
-The branch at handoff was `sound-lab-2`. `d47df93` reverted programmed auditions and matches the Phase 3 tree at `b080444`. Capture is also gone. Fixed matching, manual trim and variation editing remain. Recheck before changing anything.
+The runtime investigation used `sound-lab-2` at `409b74b` with the LOOM, SLOOP and PEAK control updates. Recheck before changing anything.
 
 ```sh
 cd /Users/andy/Documents/Development/plaything
@@ -22,8 +22,8 @@ for d in vendor/*; do git -C "$d" status -sb -uall; done
 ## Current direction
 
 - Keep browsing, A/B, live keyboard, touch and MIDI, fixed matching, annotations, native editing and variations. **Don't bring back sequencing, capture or a separate effects comparison workflow.** Andy plays the sounds himself.
-- Next: have Andy listen to PEAK, especially the dedicated modulation paths versus the two matrices. Aim for broad coverage in plain generated controls or tables, not a polished synth UI. Don't impose a universal modulation matrix where the native routing is fixed.
-- Then: one persistent live effects rack for the monitored instrument. Preserve existing sound processing and bypasses. Sharing code doesn't require sharing state or moving an effect to a different point in the signal path. In Plaything, distinguish sound-owned processing, user-added track inserts and shared returns with individual sends. No production routing API is settled.
+- Start the private runtime with a dry ANALOG part, then prove two independent copies in one WASM instance before bringing in LOOM Rayon. Keep the current instrument and Sound Lab references working. Don't build the entire modulation system or replace the sequencer first.
+- For listening, see the [native control audit and guides](research/sound-lab-controls.md). The persistent live effects rack for the monitored instrument remains future work. Preserve existing sound processing and bypasses. Sharing code doesn't require sharing state or moving an effect to a different point in the signal path. In Plaything, distinguish sound-owned processing, user-added track inserts and shared returns with individual sends. No production routing API is settled.
 - Treat the lab UI and audition wiring as disposable. Keep DSP, parameter metadata and native control paths usable independently of that UI. Follow the [production boundary](#production-boundary) below.
 
 ## Reorient by playing it

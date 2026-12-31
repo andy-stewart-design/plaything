@@ -4,6 +4,7 @@ Research records **what we learned**. The [architecture index](../architecture.m
 
 | Question                                                                 | Start here                                                      |
 | ------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| What prevents independent instruments sharing one WASM instance?         | [Integrated runtime investigation](integrated-runtime.md)       |
 | Which native sound and modulation controls are missing in Sound Lab?     | [Native control audit](sound-lab-controls.md)                   |
 | How close are preset levels after fixed trim?                            | [Sound Lab calibration](../../apps/sound-lab/CALIBRATION.md)    |
 | Can we play the three instruments in real time?                          | [Sound Lab feasibility and limits](sound-lab.md)                |

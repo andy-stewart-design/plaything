@@ -20,11 +20,13 @@ Plaything is a programmable music environment for the browser. The sequencer and
 | [012 · Modulation as parameter values](decisions/012-modulation-as-parameter-values.md)      | Accepted | How can a parameter accept either a number or a signal?                         |
 | [013 · Preserve sounding gestures](decisions/013-preserve-sounding-gestures.md)              | Accepted | What should survive a live edit or a score swap?                                |
 | [014 · Track-owned drum chokes](decisions/014-track-owned-drum-chokes.md)                    | Proposed | Should changing a drum kit reset its choke relationships?                       |
+| [015 · Plaything-native runtime](decisions/015-plaything-native-runtime.md)                  | Proposed | What should be shared when multiple instruments play in one WASM instance?      |
 
 ## Research
 
 The [research index](research/README.md) separates source comparisons, measured experiments and open ideas. These are references, not implementation requirements.
 
+- **Runtime integration:** [state and extraction boundaries](research/integrated-runtime.md) and the [implementation plan](runtime-plan.md) for an isolated experiment. No change to production playback.
 - **Firmware choice:** [SLOOP 3 vs LOOM-8](research/sloop-vs-loom.md) and the [eight-track experiment](research/eight-track-experiment.md).
 - **Sound design:** [Loom synthesis engines](research/loom-synthesis-engines.md), the [Jacquard port](research/jacquard-experiment.md) and [modulation](research/modulation.md).
 - **Composition and performance:** [Loom effects and other features](research/loom-effects-and-features.md).
