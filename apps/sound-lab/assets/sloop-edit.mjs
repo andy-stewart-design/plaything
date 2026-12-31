@@ -1,4 +1,5 @@
 import factory from "../../../packages/instrument/assets/factory.json" with { type: "json" };
+import { stripFilter } from "./full-control-ids.ts";
 
 const presets = new Map(
   factory.engines.flatMap((engine) =>
@@ -14,7 +15,7 @@ export const mixBase = 30;
 export const patchBase = 32;
 export const effects = [35, 40]; // SP_DIST and SP_IMIX
 
-export function sloopEditor(renderer) {
+export function sloopEditor(renderer, dispatch = {}) {
   const preset = presets.get(renderer.state.tracks[0].preset);
   const dsp = renderer.dsp;
   const levels = [...preset.sends];
@@ -24,18 +25,20 @@ export function sloopEditor(renderer) {
   const wet = effects.map((p) => dsp.control_value(0, p));
   const bypassed = [false, false];
 
+  const send = dispatch.send ?? ((command) => renderer.send(command));
+  const write =
+    dispatch.patch ?? ((id, value) => dsp.control_edit(0, id, value));
   function apply(param, value) {
-    if (!dsp.control_edit(0, param, value))
-      throw new RangeError("Invalid SLOOP patch edit");
+    if (!write(param, value)) throw new RangeError("Invalid SLOOP patch edit");
   }
 
   return (id, value) => {
-    if (id < 16) return renderer.send(["param", 0, id, value]);
+    if (id < 16) return send(["param", 0, id, value]);
     if (id < voiceBase) {
       // Zero input lets shared return tails ring out.
       if (id < 19) levels[id - 16] = value;
       else muted[id - 19] = Boolean(value);
-      return renderer.send([
+      return send([
         "sends",
         0,
         levels.map((level, i) => (muted[i] ? 0 : level)),
@@ -43,17 +46,18 @@ export function sloopEditor(renderer) {
     }
     if (id < effectBypass) {
       voice = voice.with(id - voiceBase, value);
-      return renderer.send(["voice", 0, voice]);
+      return send(["voice", 0, voice]);
     }
     if (id >= mixBase && id < patchBase) {
       mixer[id === mixBase ? "level" : "pan"] = value;
-      return renderer.send(["mixer", 0, { ...mixer }]);
+      return send(["mixer", 0, { ...mixer }]);
     }
     if (id < patchBase) {
       const i = id - effectBypass;
       bypassed[i] = Boolean(value);
       return apply(effects[i], value ? 0 : wet[i]);
     }
+    if (id === stripFilter && dispatch.filter) return dispatch.filter(value);
     const param = id - patchBase;
     const i = effects.indexOf(param);
     if (i >= 0) {

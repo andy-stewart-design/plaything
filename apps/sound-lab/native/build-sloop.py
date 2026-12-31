@@ -12,7 +12,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE.parents[2] / "vendor/sloop3-fm1/browser"))
 import build
 
-exports = build.EXPORTS + "control_min control_max control_value control_edit control_hz control_ms".split()
+exports = build.EXPORTS + "control_min control_max control_value control_edit control_hz control_ms strip_filter".split()
 with tempfile.TemporaryDirectory() as tmp:
     out = Path(tmp) / "sloop.wasm"
     build.sample_include(out.parent)

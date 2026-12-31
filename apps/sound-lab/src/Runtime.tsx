@@ -1,4 +1,7 @@
 import { fullPresets, recipes, type Recipe } from "./audio";
+import { Parameter } from "./Editor";
+import { createMemo, For } from "solid-js";
+import type { Control } from "./patch";
 import type { Session } from "./session";
 
 const names = Object.keys(recipes) as Recipe[];
@@ -8,21 +11,21 @@ export function RuntimeParts({ session: s }: { session: Session }) {
     <section class="runtime-parts" aria-label="Runtime parts">
       <div class="row">
         <button
-          disabled={s.live() || s.starting()}
+          disabled={s.starting() || s.changingComparison()}
           aria-pressed={s.comparisonMode() === "parts" ? "true" : "false"}
           onClick={() => s.setComparisonMode("parts")}
         >
           Dry · three parts
         </button>
         <button
-          disabled={s.live() || s.starting()}
+          disabled={s.starting() || s.changingComparison()}
           aria-pressed={s.comparisonMode() === "analog-dry" ? "true" : "false"}
           onClick={() => s.setComparisonMode("analog-dry")}
         >
           Dry · one part
         </button>
         <button
-          disabled={s.live() || s.starting()}
+          disabled={s.starting() || s.changingComparison()}
           aria-pressed={s.comparisonMode() === "full" ? "true" : "false"}
           onClick={() => s.setComparisonMode("full")}
         >
@@ -35,7 +38,7 @@ export function RuntimeParts({ session: s }: { session: Session }) {
             Preset{" "}
             <select
               aria-label="One-part preset"
-              disabled={s.starting()}
+              disabled={s.starting() || s.changingComparison()}
               value={s.fullPreset().id}
               onChange={(e) => {
                 s.setFullPreset(Number(e.currentTarget.value));
@@ -47,31 +50,11 @@ export function RuntimeParts({ session: s }: { session: Session }) {
               ))}
             </select>
           </label>
-          {s.comparisonMode() === "full" && (
-            <>
-              <label>
-                Linked delay send <output>{s.fullDelay()}</output>
-                <input
-                  type="range"
-                  min="0"
-                  max="127"
-                  disabled={s.starting()}
-                  value={s.fullDelay()}
-                  onInput={(e) => s.setFullDelay(e.currentTarget.valueAsNumber)}
-                />
-              </label>
-              <button
-                class="plain"
-                disabled={s.starting()}
-                onClick={() => s.resetFullDelay()}
-              >
-                Reset send
-              </button>
-            </>
-          )}
+          {s.comparisonMode() === "full" && <FullEditor session={s} />}
           <p>
             Selecting a preset resets A and B, replays held notes, and cuts old
-            tails. Stop audio to switch comparison graphs. Escape stops audio.
+            tails. Comparison graphs can be switched live; old tails are cut.
+            Escape stops audio.
           </p>
         </div>
       ) : (
@@ -106,7 +89,7 @@ export function RuntimeParts({ session: s }: { session: Session }) {
                   </button>
                   <select
                     aria-label={`Part ${i + 1} preset`}
-                    disabled={s.starting()}
+                    disabled={s.starting() || s.changingComparison()}
                     value={part().preset}
                     onChange={(e) => {
                       s.loadPart(i, e.currentTarget.value as Recipe);
@@ -124,7 +107,7 @@ export function RuntimeParts({ session: s }: { session: Session }) {
                   <button
                     class="plain"
                     aria-label={`Reload part ${i + 1}`}
-                    disabled={s.starting()}
+                    disabled={s.starting() || s.changingComparison()}
                     onClick={() => s.loadPart(i, part().preset)}
                   >
                     Reload
@@ -137,7 +120,7 @@ export function RuntimeParts({ session: s }: { session: Session }) {
                     min="0"
                     max="127"
                     aria-label={`Part ${i + 1} ${control()}`}
-                    disabled={s.starting()}
+                    disabled={s.starting() || s.changingComparison()}
                     value={part().value}
                     onInput={(e) =>
                       s.editPart(i, e.currentTarget.valueAsNumber)
@@ -230,5 +213,76 @@ export function RuntimeMonitor({ session: s }: { session: Session }) {
             : "Hold a chord and switch with 1 / 2. Edits affect both sides. Same gain, no track effects, returns, limiter or loudness matching."}
       </p>
     </section>
+  );
+}
+
+function FullEditor({ session: s }: { session: Session }) {
+  const groups = createMemo(() => {
+    const result = new Map<string, Control[]>();
+    for (const c of s.fullParameters()) {
+      if (!result.has(c.group)) result.set(c.group, []);
+      result.get(c.group)!.push(c);
+    }
+    return [...result];
+  });
+  return (
+    <div class="editor" style={{ "max-height": "22rem", overflow: "auto" }}>
+      <div class="row">
+        <h2>Linked Full editor</h2>
+        <button
+          disabled={
+            s.starting() ||
+            s.changingComparison() ||
+            !Object.keys(s.fullEdits()).length
+          }
+          onClick={s.resetFull}
+        >
+          Factory reset
+        </button>
+      </div>
+      <p class="advice">
+        Edits affect both sides without resetting notes or tails. Changing voice
+        mode or effective unison count cuts sounding notes; play a new key.
+        Muted sends let tails ring.
+      </p>
+      <fieldset
+        disabled={s.changingComparison()}
+        style={{ border: "0", padding: "0", margin: "0" }}
+      >
+        <For each={groups()}>
+          {([group, params]) => (
+            <div class="control-group">
+              <h3>{group}</h3>
+              <div class="knobs">
+                <For each={params}>
+                  {(c) =>
+                    c.bypass ? (
+                      <button
+                        aria-pressed={
+                          s.fullEdits()[c.id] === 1 ? "true" : "false"
+                        }
+                        disabled={s.starting() || s.changingComparison()}
+                        onClick={() =>
+                          s.editFull(c, s.fullEdits()[c.id] === 1 ? 0 : 1)
+                        }
+                      >
+                        Bypass {c.label}
+                      </button>
+                    ) : (
+                      <Parameter
+                        session={s}
+                        control={c}
+                        edits={s.fullEdits}
+                        onEdit={s.editFull}
+                      />
+                    )
+                  }
+                </For>
+              </div>
+            </div>
+          )}
+        </For>
+      </fieldset>
+    </div>
   );
 }

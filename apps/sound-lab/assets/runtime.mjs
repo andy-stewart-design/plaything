@@ -47,7 +47,9 @@ class RuntimeComparison extends AudioWorkletProcessor {
     this.port.onmessage = ({ data }) => {
       if (this.failed) return;
       try {
-        if (data.type === "note") {
+        if (data.type === "stop") {
+          this.stopped = true;
+        } else if (data.type === "note") {
           for (let i = 0; i < 3; ++i) this.note(i, data.pitch, data.velocity);
         } else if (data.type === "load") {
           this.load(data.part, data.patch);
@@ -99,7 +101,7 @@ class RuntimeComparison extends AudioWorkletProcessor {
   }
 
   process(_inputs, outputs) {
-    if (this.failed) return false;
+    if (this.failed || this.stopped) return false;
     // A mix, A taps 1–3, B mix, B taps 1–3. Monitor gains are external.
     const left = outputs[0][0],
       right = outputs[0][1];

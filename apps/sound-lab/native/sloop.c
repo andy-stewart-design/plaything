@@ -30,5 +30,13 @@ int control_edit(int track, int id, int value)
     return 1;
 }
 
+int strip_filter(int track, float value)
+{
+    if (!initialized || (unsigned)track >= SEQ_NTRK || is_kit(track) ||
+        !(value >= -1.0f && value <= 1.0f)) return 0;
+    assign_mix(track, SEQ_LK_FILT, value, 0);
+    return 1;
+}
+
 float control_hz(int value) { return gb_lfo_hz((float)value); }
 float control_ms(int value) { return value ? gb_time_ms((float)value) : 0.0f; }

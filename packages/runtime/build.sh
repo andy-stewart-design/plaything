@@ -26,7 +26,7 @@ case "$#" in
       else
         out=assets/runtime.wasm
       fi
-      exports='["_load","_load_analog","_note_on","_note_off","_cutoff","_brightness","_width","_tap","_render","_full_init","_full_voice_bus","_full_render","_full_limiter","_full_mix","_full_sends","_full_panic"]'
+      exports='["_load","_load_analog","_analog_voice","_analog_param","_analog_param_min","_analog_param_max","_note_on","_note_off","_cutoff","_brightness","_width","_tap","_render","_full_init","_full_voice_bus","_full_render","_full_limiter","_full_mix","_full_filter","_full_sends","_full_panic"]'
       if [ -n "$define" ]; then exports=$(printf '%s' "$exports" | sed 's/]$/,"_full_diagnostic_taps"]/'); fi
       . ./loom.sh
       tmp=$(mktemp -d)

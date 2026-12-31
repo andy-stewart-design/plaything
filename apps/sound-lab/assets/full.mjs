@@ -1,3 +1,5 @@
+import { stripFilter } from "./full-control-ids.ts";
+import { sloopEditor } from "./sloop-edit.mjs";
 import { Renderer } from "../../../packages/instrument/assets/worklet.mjs";
 import factory from "../../../packages/instrument/assets/factory.json" with { type: "json" };
 
@@ -29,7 +31,6 @@ class FullComparison extends AudioWorkletProcessor {
         throw new Error("Invalid Full options");
       this.dry = options.dry === true;
       this.bpm = options.bpm;
-      this.sends = [...preset.sends];
       if (this.dry) {
         this.reference = new WebAssembly.Instance(
           options.modules.sloop,
@@ -51,6 +52,38 @@ class FullComparison extends AudioWorkletProcessor {
         throw new Error("Unsupported Full preset");
       if (this.dry) this.voiceBus = this.runtime.full_voice_bus() >>> 2;
       this.memory = new Float32Array(this.runtime.memory.buffer);
+      if (!this.dry) {
+        const checked = (result) => {
+          if (result !== 1) throw new Error("Linked Full edit rejected");
+        };
+        this.edit = sloopEditor(this.reference, {
+          send: (command) => {
+            this.reference.send(command);
+            const [type, , value, extra] = command;
+            if (type === "param")
+              checked(this.runtime.analog_param(0, value, extra));
+            else if (type === "voice")
+              checked(this.runtime.analog_voice(0, ...value));
+            else if (type === "sends")
+              checked(this.runtime.full_sends(...value));
+            else if (type === "mixer")
+              checked(
+                this.runtime.full_mix(value.level / 100, value.pan / 100),
+              );
+          },
+          patch: (param, value) => {
+            checked(this.reference.dsp.control_edit(0, param, value));
+            checked(this.runtime.analog_param(0, param, value));
+            return 1;
+          },
+          filter: (value) => {
+            checked(this.reference.dsp.strip_filter(0, value / 100));
+            checked(this.runtime.full_filter(value / 100));
+          },
+        });
+      }
+      if (options.edits !== undefined)
+        this.command({ type: "edits", edits: options.edits });
       if (options.cutoff !== undefined)
         this.command({ type: "cutoff", value: options.cutoff });
       if (options.delay !== undefined)
@@ -78,6 +111,37 @@ class FullComparison extends AudioWorkletProcessor {
     this.port.postMessage({ error });
   }
 
+  validateEdit(id, value) {
+    if (this.dry || !Number.isInteger(id) || !Number.isInteger(value))
+      throw new Error("Invalid Full edit");
+    let min, max;
+    if (id >= 0 && id < 16) {
+      min = this.runtime.analog_param_min(id);
+      max = this.runtime.analog_param_max(id);
+    } else if (id >= 16 && id <= 18) [min, max] = [0, 127];
+    else if ((id >= 19 && id <= 21) || id === 28 || id === 29)
+      [min, max] = [0, 1];
+    else if (id >= 22 && id <= 27) {
+      [min, max] = [
+        [0, 3],
+        [1, 32],
+        [0, 127],
+        [0, 1],
+        [0, 2],
+        [0, 127],
+      ][id - 22];
+    } else if (id === 30) [min, max] = [0, 100];
+    else if (id === 31 || id === stripFilter) [min, max] = [-100, 100];
+    else if (id >= 32 && id < stripFilter) {
+      const param = id - 32;
+      min = this.runtime.analog_param_min(param);
+      max = this.runtime.analog_param_max(param);
+      if (this.reference.dsp.control_value(0, param) === -128) min = -32768;
+    }
+    if (min === undefined || min === -32768 || !integer(value, min, max))
+      throw new Error("Invalid Full edit");
+  }
+
   command(data) {
     if (!data || typeof data !== "object")
       throw new Error("Invalid Full command");
@@ -98,21 +162,29 @@ class FullComparison extends AudioWorkletProcessor {
         else this.reference.send(["tempo", data.bpm]);
         this.bpm = data.bpm;
         break;
+      case "edits":
+        if (!Array.isArray(data.edits)) throw new Error("Invalid Full edits");
+        for (const edit of data.edits) {
+          if (!Array.isArray(edit) || edit.length !== 2)
+            throw new Error("Invalid Full edit");
+          this.validateEdit(edit[0], edit[1]);
+        }
+        for (const [id, value] of data.edits) this.edit(id, value);
+        break;
+      case "edit":
+        this.validateEdit(data.id, data.value);
+        this.edit(data.id, data.value);
+        break;
       case "cutoff":
         if (!integer(data.value, 0, 127)) throw new Error("Invalid cutoff");
         if (this.dry) this.reference.cutoff(data.value);
-        else this.reference.send(["param", 0, 4, data.value]);
+        else return this.command({ type: "edit", id: 4, value: data.value });
         this.runtime.cutoff(0, data.value);
         break;
       case "delay": {
         if (this.dry || !integer(data.value, 0, 127))
           throw new Error("Invalid delay");
-        const sends = [this.sends[0], data.value, this.sends[2]];
-        this.reference.send(["sends", 0, sends]);
-        if (this.runtime.full_sends(...sends) !== 1)
-          throw new Error("Full sends failed");
-        this.sends = sends;
-        break;
+        return this.command({ type: "edit", id: 17, value: data.value });
       }
       case "panic":
         this.fail("Full stopped; create a fresh node to restart");

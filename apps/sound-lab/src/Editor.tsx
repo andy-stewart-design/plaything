@@ -4,19 +4,25 @@ import { sources } from "./catalog";
 import type { Session } from "./session";
 import "./Editor.css";
 
-function Parameter({
+export function Parameter({
   session: s,
   control: c,
+  edits,
+  onEdit,
 }: {
   session: Session;
   control: Control;
+  edits?: () => Record<number, number>;
+  onEdit?: (control: Control, value: number) => void;
 }) {
-  const value = () => s.patch().edits[c.id] ?? c.value;
+  const currentEdits = () => (edits ? edits() : s.patch().edits);
+  const edit = (value: number) =>
+    onEdit ? onEdit(c, value) : s.edit(c, value);
+  const value = () => currentEdits()[c.id] ?? c.value;
   const group = c.slot ? `${c.group} ${c.slot}` : c.group;
   const label = () => {
     const variants = c.labels;
-    const name =
-      variants?.names[s.patch().edits[variants.id] ?? variants.value];
+    const name = variants?.names[currentEdits()[variants.id] ?? variants.value];
     return (name ?? c.label).replaceAll("_", " ");
   };
   const display = (v: number) => {
@@ -40,7 +46,7 @@ function Parameter({
           disabled={s.starting() || value() === c.value}
           title={`Default: ${display(c.value)}`}
           aria-label={`Reset ${group} ${label()} to ${display(c.value)}`}
-          onClick={() => s.edit(c, c.value)}
+          onClick={() => edit(c.value)}
         >
           {value() !== c.value && "↺ "}
           {c.choices
@@ -56,7 +62,7 @@ function Parameter({
           disabled={s.starting()}
           value={String(value())}
           onChange={(e) => {
-            s.edit(c, Number(e.currentTarget.value));
+            edit(Number(e.currentTarget.value));
             e.currentTarget.blur();
           }}
         >
@@ -77,7 +83,7 @@ function Parameter({
           aria-valuetext={display(value())}
           disabled={s.starting()}
           value={value()}
-          onInput={(e) => s.edit(c, e.currentTarget.valueAsNumber)}
+          onInput={(e) => edit(e.currentTarget.valueAsNumber)}
         />
       )}
     </div>

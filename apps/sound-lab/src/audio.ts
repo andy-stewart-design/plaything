@@ -8,7 +8,7 @@ import drySloop from "../assets/dry-sloop.wasm?url";
 import dryLoom from "../assets/dry-loom.wasm?url";
 import runtime from "@plaything/runtime/assets/runtime.wasm?url";
 import { sounds } from "./catalog";
-import { changes, controls, type Patch } from "./patch";
+import { changes, type Patch } from "./patch";
 
 const urls = { sloop, loom, peak, drySloop, dryLoom, runtime };
 export const recipes = {
@@ -19,12 +19,7 @@ export const recipes = {
 };
 export const fullPresets = sounds
   .filter(({ source, engine }) => source === "sloop" && engine === "analog")
-  .sort((a, b) => a.id - b.id)
-  .map((sound) => {
-    const delay = controls(sound).find(({ id }) => id === 17); // SLOOP delay send.
-    if (!delay) throw new Error(`Missing delay send for ${sound.name}`);
-    return { id: sound.id, name: sound.name, delay: delay.value };
-  });
+  .sort((a, b) => a.id - b.id);
 export type Recipe = keyof typeof recipes;
 export type DryPatch = { preset: Recipe; value: number };
 export type Slot = 0 | 1;
@@ -65,7 +60,8 @@ async function startComparison(
   parts: DryPatch[],
   signal: AbortSignal,
   fail: (error: Error) => void,
-  close: () => void,
+  registerCleanup: (cleanup: () => void) => void,
+  closeContext: () => void,
 ) {
   const [sloop, loom, runtime] = await Promise.all([
     compile("drySloop", signal),
@@ -81,16 +77,35 @@ async function startComparison(
     outputChannelCount: Array.from({ length: 8 }, () => 2),
     processorOptions: { modules: { sloop, loom, runtime }, parts },
   });
-  const ready = whenReady(node, signal, fail);
+  let retired = false;
+  const gainNodes: GainNode[] = [];
+  const disconnect = () => {
+    if (retired) return;
+    retired = true;
+    node.port.postMessage({ type: "stop" });
+    node.onprocessorerror = null;
+    node.port.onmessage = null;
+    node.port.onmessageerror = null;
+    node.disconnect();
+    gainNodes.forEach((gain) => gain.disconnect());
+    node.port.close();
+  };
+  registerCleanup(disconnect);
+  const ready = whenReady(node, signal, (error) => {
+    if (!retired) fail(error);
+  });
   const gains = Array.from({ length: 8 }, (_, i) => {
     const gain = context.createGain();
     gain.gain.value = 0;
+    gainNodes.push(gain);
     node.connect(gain, i).connect(context.destination);
     return gain.gain;
   });
   await ready;
   return {
     kind: "dry" as const,
+    context,
+    disconnect,
     monitor(side: Slot, level: number, solo: number | null) {
       const selected = 4 * side + (solo === null ? 0 : solo + 1);
       // Solo taps precede the runtime's fixed quarter-gain summing stage.
@@ -116,7 +131,10 @@ async function startComparison(
     ) {
       node.port.postMessage({ type: "load", part, patch, notes: [...notes] });
     },
-    close,
+    close() {
+      disconnect();
+      closeContext();
+    },
   };
 }
 
@@ -128,15 +146,24 @@ export async function startAudio(
   fail: (error: Error) => void,
   signal: AbortSignal,
   parts?: DryPatch[],
-  fullPatch?: { preset: number; delay?: number; dry?: boolean },
+  fullPatch?: { preset: number; dry?: boolean; edits?: [number, number][] },
+  existingContext?: AudioContext,
 ) {
-  const context = new AudioContext({
-    sampleRate: 44100,
-    latencyHint: "interactive",
-  });
+  const context =
+    existingContext ??
+    new AudioContext({
+      sampleRate: 44100,
+      latencyHint: "interactive",
+    });
   const close = () => void context.close().catch(console.error);
-  signal.addEventListener("abort", close, { once: true });
+  let cleanup: (() => void) | undefined;
+  const abort = () => {
+    cleanup?.();
+    if (!existingContext) close();
+  };
+  signal.addEventListener("abort", abort, { once: true });
   try {
+    signal.throwIfAborted();
     if (fullPatch) {
       const [sloop, runtime] = await Promise.all([
         compile(fullPatch.dry ? "drySloop" : "sloop", signal),
@@ -153,7 +180,7 @@ export async function startAudio(
       type PendingLoad = {
         controller: AbortController;
         node?: FullNode;
-        delay?: number;
+        edits: Map<number, number>;
       };
       let active: FullNode | undefined;
       let pending: PendingLoad | undefined;
@@ -165,6 +192,9 @@ export async function startAudio(
       const retire = (channel?: FullNode) => {
         if (!channel) return;
         channel.node.port.postMessage({ type: "stop" });
+        channel.node.onprocessorerror = null;
+        channel.node.port.onmessage = null;
+        channel.node.port.onmessageerror = null;
         channel.node.disconnect();
         channel.gains.forEach((gain) => gain.disconnect());
         channel.node.port.close();
@@ -175,14 +205,14 @@ export async function startAudio(
         retire(pending.node);
         pending = undefined;
       };
-      const shutdown = () => {
+      const disconnect = () => {
         if (closed) return;
         closed = true;
         cancelPending();
         retire(active);
         active = undefined;
-        close();
       };
+      cleanup = disconnect;
       const applyMonitor = (channel: FullNode) => {
         // Use the sounding node's preset, not the one currently being loaded.
         const multiplier = fullPatch.dry
@@ -198,8 +228,8 @@ export async function startAudio(
       };
       const create = (
         preset: number,
-        initialDelay: number | undefined,
         controller: AbortController,
+        edits?: [number, number][],
       ) => {
         const node = new AudioWorkletNode(context, "lab-full", {
           numberOfInputs: 0,
@@ -210,44 +240,57 @@ export async function startAudio(
             bpm: currentBpm,
             preset,
             dry: fullPatch.dry,
-            delay: initialDelay,
+            edits,
           },
         });
-        const channel: FullNode = {
-          node,
-          preset,
-          gains: [0, 1].map((i) => {
+        const channel: FullNode = { node, preset, gains: [] };
+        try {
+          for (const i of [0, 1]) {
             const gain = context.createGain();
+            channel.gains.push(gain);
             gain.gain.value = 0;
             node.connect(gain, i).connect(context.destination);
-            return gain;
-          }),
-        };
-        const ready = whenReady(node, controller.signal, (error) => {
-          if (!closed && (active === channel || pending?.node === channel))
-            fail(error);
-        });
-        return { channel, ready };
+          }
+          const ready = whenReady(node, controller.signal, (error) => {
+            if (!closed && (active === channel || pending?.node === channel))
+              fail(error);
+          });
+          return { channel, ready };
+        } catch (error) {
+          retire(channel);
+          throw error;
+        }
       };
       const initialController = new AbortController();
       const abortInitial = () => initialController.abort(signal.reason);
       signal.addEventListener("abort", abortInitial, { once: true });
       const initial = create(
         fullPatch.preset,
-        fullPatch.delay,
         initialController,
+        fullPatch.edits,
       );
+      active = initial.channel;
       try {
         await initial.ready;
       } catch (error) {
-        retire(initial.channel);
+        disconnect();
         throw error;
       } finally {
         signal.removeEventListener("abort", abortInitial);
       }
       active = initial.channel;
+      const editControls = (changes: readonly [number, number][]) => {
+        if (pending) {
+          for (const [id, value] of changes) {
+            pending.edits.delete(id);
+            pending.edits.set(id, value);
+          }
+        } else active?.node.port.postMessage({ type: "edits", edits: changes });
+      };
       return {
         kind: "full" as const,
+        context,
+        disconnect,
         monitor(
           nextSide: Slot,
           nextLevel: number,
@@ -261,20 +304,23 @@ export async function startAudio(
         loadPreset(preset: number, notes: ReadonlyMap<number, number>) {
           if (closed) return;
           cancelPending();
-          const request: PendingLoad = { controller: new AbortController() };
+          const request: PendingLoad = {
+            controller: new AbortController(),
+            edits: new Map(),
+          };
           pending = request;
           try {
-            const candidate = create(preset, undefined, request.controller);
+            const candidate = create(preset, request.controller);
             request.node = candidate.channel;
             void candidate.ready
               .then(() => {
                 if (closed || pending !== request) return;
                 const next = candidate.channel;
                 next.node.port.postMessage({ type: "tempo", bpm: currentBpm });
-                if (request.delay !== undefined)
+                if (request.edits.size)
                   next.node.port.postMessage({
-                    type: "delay",
-                    value: request.delay,
+                    type: "edits",
+                    edits: [...request.edits],
                   });
                 for (const [pitch, velocity] of notes)
                   next.node.port.postMessage({ type: "note", pitch, velocity });
@@ -303,19 +349,28 @@ export async function startAudio(
         note(pitch: number, velocity: number) {
           active?.node.port.postMessage({ type: "note", pitch, velocity });
         },
-        delay(value: number) {
-          if (pending) pending.delay = value;
-          else active?.node.port.postMessage({ type: "delay", value });
-        },
+        editControls,
         panic() {
           cancelPending();
           active?.node.port.postMessage({ type: "panic" });
         },
-        close: shutdown,
+        close() {
+          disconnect();
+          close();
+        },
       };
     }
     if (parts)
-      return await startComparison(context, parts, signal, fail, close);
+      return await startComparison(
+        context,
+        parts,
+        signal,
+        fail,
+        (fn) => {
+          cleanup = fn;
+        },
+        close,
+      );
     const [sloop, loom, peak] = await Promise.all([
       compile("sloop", signal),
       compile("loom", signal),
@@ -377,9 +432,10 @@ export async function startAudio(
       close,
     };
   } catch (error) {
-    if (!signal.aborted) close();
+    cleanup?.();
+    if (!existingContext && !signal.aborted) close();
     throw error;
   } finally {
-    signal.removeEventListener("abort", close);
+    signal.removeEventListener("abort", abort);
   }
 }

@@ -41,16 +41,18 @@ The [comparison worklet](assets/runtime.mjs) receives gestures on one port. A us
 
 ### ANALOG · one part
 
-With audio stopped, choose **Dry · one part** or **Full · one part**. Start at a low Level. Pick any of the 22 SLOOP ANALOG factory presets or browser **INIT**, even while playing. **1** monitors the original and **2** monitors Plaything. Both keep running when inaudible. Dry monitors the pre-strip bus with quarter-gain headroom.
+Choose **Dry · one part** or **Full · one part** and start at a low Level. Pick any of the 22 SLOOP ANALOG factory presets or browser **INIT**, even while playing. **1** monitors the original and **2** monitors Plaything. Both keep running when inaudible. Dry monitors the pre-strip bus with quarter-gain headroom.
 
 Full defaults to **Raw**. Choose **Matched** to apply the same preset calibration and saved Fine trim as **Presets**. The same trim is applied to both sides after the limiter. At the same Level, compare Raw with Raw or Matched with Matched; Full never uses the Dry quarter gain.
 
-- **TRAP PLUCK:** play short high notes and switch during the repeats. Turn **Linked delay send** to zero while a repeat is audible; existing repeats should decay. **Reset send** restores the factory value.
+- **TRAP PLUCK:** play short high notes and switch during the repeats. Turn **Sends → Delay** to zero while a repeat is audible; existing repeats should decay. Click the edited value to restore the factory setting.
 - **WARM PAD:** hold a low chord and switch during the swell and release. Listen for a loudness jump, a shift in stereo position, or a change in decay.
 
 For the bank listening pass, overlap two low notes in **808 DIRTY** and **ACID 303**; release the upper key first, then reverse the order. Hold **WOBBLE** and **PAN FLUTE** long enough to hear the filter motion and delayed vibrato. Compare each side during the gesture with **1 / 2**.
 
-Changing preset swaps in a fresh pair, replays any notes still held, and cuts the old returns. It does not stop audio, disconnect MIDI, or change the monitored side. Stop audio to switch graphs; **Esc** stops the one-part comparison. These are single-part comparisons, not a multitrack rack.
+Changing presets or switching among the three Runtime comparison modes replays notes still held and cuts the old returns. Audio and MIDI stay connected, and the monitored side is preserved. **Esc** stops the one-part comparison. These are single-part comparisons, not a multitrack rack.
+
+The **Linked Full editor** sends the same native edits to both sides: synthesis and filter, envelopes and LFO, voice settings, the track strip and sends. Try sweeping **ANALOG → CUT** on a held note, then switching between A and B. For unison, choose **Voice → Mode → unison**, set **Voices** to 4 and play a new note. Changing mode or effective unison count cuts the current voices; shared tails keep decaying. Insert and distortion bypass keep the last requested values. Send bypass stops new input, not the tail. **Factory reset** applies the default values in place (voice topology resets still cut voices). Edits stay in this experiment and are not saved as variations.
 
 ## Edit and compare
 

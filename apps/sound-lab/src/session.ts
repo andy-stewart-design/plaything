@@ -12,6 +12,7 @@ import { sounds, type Sound } from "./catalog";
 import { connectMidi } from "./midi";
 import {
   change,
+  changes,
   controls,
   readVariations,
   saveVariation,
@@ -30,9 +31,26 @@ import {
   type Entry,
 } from "./library";
 import trims from "../assets/trims.json" with { type: "json" };
+import { stripFilter } from "../assets/full-control-ids.ts";
 
 const measured: Record<string, number> = trims;
 const initial = (key: string) => sounds.find((sound) => sound.key === key)!;
+const dj: Control = {
+  id: stripFilter,
+  group: "Track",
+  label: "DJ filter",
+  value: 0,
+  min: -100,
+  max: 100,
+  hint: "Low pass below zero; high pass above zero.",
+};
+function fullChanges(next: Patch, before?: Patch) {
+  const edits = changes(next, before);
+  const value = next.edits[stripFilter] ?? dj.value;
+  if (value !== (before?.edits[stripFilter] ?? dj.value))
+    edits.push([stripFilter, value]);
+  return edits;
+}
 
 function loadLibrary() {
   try {
@@ -72,36 +90,43 @@ export function createSession() {
     "parts" | "analog-dry" | "full"
   >("parts");
   const [fullPreset, setFullPresetValue] = createSignal(fullPresets[0]!);
-  const [fullDelayEdit, setFullDelayEdit] = createSignal<number | undefined>(
-    undefined,
-  );
-  const factoryDelay = () => fullPreset().delay;
-  const fullDelay = () => fullDelayEdit() ?? factoryDelay();
+  const [fullEdits, setFullEdits] = createSignal<Record<number, number>>({});
+  const fullPatch = (): Patch => ({ sound: fullPreset(), edits: fullEdits() });
+  // ANALOG has a fixed layout. Only values and labels react to edits;
+  // rebuilding the groups would replace the slider DOM during a drag.
+  const fullParameters = createMemo(() => [...controls(fullPreset()), dj]);
   function setComparisonMode(value: "parts" | "analog-dry" | "full") {
-    if (starting() || live()) return;
-    setComparisonModeValue(value);
+    if (starting() || changingComparison() || value === comparisonMode())
+      return;
+    if (!live() || !runtimeMode()) {
+      setComparisonModeValue(value);
+      return;
+    }
+    void changeComparison(value);
   }
   function setFullPreset(id: number) {
-    if (starting()) return;
+    if (starting() || changingComparison()) return;
     const preset = fullPresets.find((entry) => entry.id === id);
     if (!preset) return;
     setFullPresetValue(preset);
-    setFullDelayEdit(undefined);
+    setFullEdits({});
     if (player?.kind === "full") player.loadPreset(id, sounding);
   }
-  function setFullDelay(value: number) {
-    if (
-      comparisonMode() !== "full" ||
-      !Number.isInteger(value) ||
-      value < 0 ||
-      value > 127 ||
-      starting()
-    )
+  function editFull(control: Control, value: number) {
+    if (starting() || changingComparison() || comparisonMode() !== "full")
       return;
-    setFullDelayEdit(value === factoryDelay() ? undefined : value);
-    if (player?.kind === "full") player.delay(value);
+    const before = fullPatch();
+    const next = change(before, control, value);
+    setFullEdits(next.edits);
+    if (player?.kind === "full") player.editControls(fullChanges(next, before));
   }
-  const resetFullDelay = () => setFullDelay(factoryDelay());
+  function resetFull() {
+    if (starting() || changingComparison()) return;
+    const before = fullPatch();
+    const next = { sound: before.sound, edits: {} };
+    setFullEdits({});
+    if (player?.kind === "full") player.editControls(fullChanges(next, before));
+  }
   const [solo, setSolo] = createSignal<number | null>(0);
   const factory = (preset: Recipe) => ({ preset, value: recipes[preset] });
   const [parts, setParts] = createSignal<DryPatch[]>([
@@ -165,6 +190,9 @@ export function createSession() {
   const starting = () => state() === "starting";
   let player: Awaited<ReturnType<typeof startAudio>> | undefined;
   let request: AbortController | undefined;
+  const [changingComparison, setChangingComparison] = createSignal(false);
+  let transition: AbortController | undefined;
+  let graphController: AbortController | undefined;
 
   const saved = loadLibrary();
   const [saveError, setSaveError] = createSignal(saved.error);
@@ -190,14 +218,10 @@ export function createSession() {
       (volume() / 100) *
       (!runtimeMode() && matching() ? 10 ** (trim(current()) / 20) : 1),
   );
-  const fullSounds = sounds.filter(
-    (sound) => sound.source === "sloop" && sound.engine === "analog",
-  );
-  const fullTrim = () =>
-    trim(fullSounds.find((sound) => sound.id === fullPreset().id)!);
+  const fullTrim = () => trim(fullPreset());
   const fullGains = createMemo(
     () =>
-      new Map(fullSounds.map((sound) => [sound.id, 10 ** (trim(sound) / 20)])),
+      new Map(fullPresets.map((sound) => [sound.id, 10 ** (trim(sound) / 20)])),
   );
   createEffect(
     () =>
@@ -258,13 +282,13 @@ export function createSession() {
     for (const id of held.keys()) release(id);
   }
   function loadPart(index: number, preset: Recipe) {
-    if (starting()) return;
+    if (starting() || changingComparison()) return;
     const patch = factory(preset);
     setParts((all) => all.with(index, patch));
     if (player?.kind === "dry") player.loadPart(index, patch, sounding);
   }
   function editPart(index: number, value: number) {
-    if (starting()) return;
+    if (starting() || changingComparison()) return;
     setParts((all) => all.with(index, { ...all[index]!, value }));
     if (player?.kind === "dry") player.editPart(index, value);
   }
@@ -324,6 +348,11 @@ export function createSession() {
     else player.monitor(slot(), gain(), solo());
   }
   function stop() {
+    transition?.abort();
+    transition = undefined;
+    setChangingComparison(false);
+    graphController?.abort();
+    graphController = undefined;
     request?.abort();
     request = undefined;
     clear();
@@ -333,6 +362,70 @@ export function createSession() {
     player?.close();
     player = undefined;
     setState("off");
+  }
+  async function changeComparison(value: "parts" | "analog-dry" | "full") {
+    const old = player;
+    if (!old || old.kind === "presets") return;
+    const controller = new AbortController();
+    transition = controller;
+    setChangingComparison(true);
+    setError("");
+    let committed = false;
+    const failed = (reason: unknown) => {
+      if (controller.signal.aborted) return;
+      if (committed) {
+        stop();
+      } else {
+        controller.abort();
+      }
+      setError(reason instanceof Error ? reason.message : String(reason));
+    };
+    const timeout = window.setTimeout(
+      () => failed(new Error("Audio graph preparation timed out")),
+      10000,
+    );
+    try {
+      const next = await startAudio(
+        pair(),
+        bpm(),
+        failed,
+        controller.signal,
+        value === "parts" ? parts() : undefined,
+        value === "parts"
+          ? undefined
+          : value === "analog-dry"
+            ? { preset: fullPreset().id, dry: true }
+            : { preset: fullPreset().id, edits: fullChanges(fullPatch()) },
+        old.context,
+      );
+      if (controller.signal.aborted || player !== old) {
+        if (next.kind !== "presets") next.disconnect();
+        return;
+      }
+      player = next;
+      committed = true;
+      graphController?.abort();
+      graphController = controller;
+      setComparisonModeValue(value);
+      next.tempo(bpm());
+      for (const [pitch, strength] of sounding) next.note(pitch, strength);
+      if (next.kind === "full")
+        next.monitor(
+          slot(),
+          gain(),
+          value === "full" && fullMatching() ? fullGains() : undefined,
+        );
+      else if (next.kind === "dry") next.monitor(slot(), gain(), solo());
+      old.disconnect();
+    } catch (reason) {
+      failed(reason);
+    } finally {
+      clearTimeout(timeout);
+      if (transition === controller) {
+        transition = undefined;
+        setChangingComparison(false);
+      }
+    }
   }
   async function switchMode(runtime: boolean) {
     if (runtime === runtimeMode() || starting()) return;
@@ -374,7 +467,10 @@ export function createSession() {
         runtime && comparisonMode() !== "parts"
           ? comparisonMode() === "analog-dry"
             ? { preset: fullPreset().id, dry: true }
-            : { preset: fullPreset().id, delay: fullDelayEdit() }
+            : {
+                preset: fullPreset().id,
+                edits: fullChanges(fullPatch()),
+              }
           : undefined,
       );
       clearTimeout(timeout);
@@ -429,9 +525,10 @@ export function createSession() {
     setComparisonMode,
     fullPreset,
     setFullPreset,
-    fullDelay,
-    setFullDelay,
-    resetFullDelay,
+    fullEdits,
+    fullParameters,
+    editFull,
+    resetFull,
     switchMode,
     parts,
     loadPart,
@@ -455,6 +552,7 @@ export function createSession() {
     select,
     live,
     starting,
+    changingComparison,
     error,
     toggle,
     panic,

@@ -1,6 +1,6 @@
 # Complete SLOOP ANALOG in the experimental runtime
 
-**Status: Phase D is ready for Andy’s factory-bank listening pass. Do not start Phase E yet.** Baseline: Plaything `0f91bc5` on `runtime-poc`, SLOOP `74f5a832059032be4c7ca046991bbf6dbd070312`. This extends the [first dry milestone](runtime-plan.md). The [reference and dry measurements](research/integrated-runtime.md#analog-phases-a-and-b) and the [factory-bank results](research/integrated-runtime.md#analog-phase-d) apply only to the tested comparisons, not production. [ADR 015](decisions/015-plaything-native-runtime.md) is still proposed. [Accepted production decisions](architecture.md) stand.
+**Status: Phase E is ready for Andy’s linked-editor listening pass. Do not start Phase F yet.** Baseline: Plaything `0f91bc5` on `runtime-poc`, SLOOP `74f5a832059032be4c7ca046991bbf6dbd070312`. This extends the [first dry milestone](runtime-plan.md). The [reference and dry measurements](research/integrated-runtime.md#analog-phases-a-and-b) and the [factory-bank results](research/integrated-runtime.md#analog-phase-d) apply only to the tested comparisons, not production. [ADR 015](decisions/015-plaything-native-runtime.md) is still proposed. [Accepted production decisions](architecture.md) stand.
 
 ## The listening test we want to pass
 
@@ -283,7 +283,7 @@ Ask before starting a development or preview server. Keep browser smoke checks m
 - [x] **A — Reference:** original Raw determinism, gain measurements, 22 + 1 inventory and diagnostic PCM equivalence for the tested gestures.
 - [x] **B — Data:** one prepared bank, stable identities and no regression to the first four dry recipes. Additional dry coverage for browser `INIT` and `SYN BRASS`; unimplemented voice features reject on load.
 - [x] **C — First complete sound:** `TRAP PLUCK` and `WARM PAD` measured through the actual returns, limiter and browser output. Andy reports the comparison sounds good.
-- [ ] **D — Factory bank:** all 22 factory patches plus `INIT` are selectable and match in scripted Dry and Full gestures, including releases. Andy’s listening pass is pending.
-- [ ] **E — Editable engine:** native control and optional strip coverage recorded, including options absent from factory data.
+- [x] **D — Factory bank:** all 22 factory patches plus `INIT` match in scripted Dry and Full gestures. Andy reported the bank sounded good.
+- [ ] **E — Editable engine:** linked native control and optional strip coverage implemented and exercised. Andy’s listening pass is pending.
 - [ ] **F — Shared rack:** concurrent ANALOG parts, isolation, stereo, tail and replacement checks pass; mixed-engine dry path intact.
 - [ ] **G — Delivery:** listening verdicts, cost, known differences, reproducible assets and notices recorded. Review what can be shared with the next engine; no automatic production migration.

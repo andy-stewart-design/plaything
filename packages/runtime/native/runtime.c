@@ -11,7 +11,7 @@ extern const gb_engine gb_eng_va;
 const gb_engine *const gb_engines[] = { [ENG_VA] = &gb_eng_va };
 const int gb_nengines = 1;
 
-enum { VOICES = 8, PARTS = 3, TRAP_PLUCK = 0, WARM_PAD, RAYON, DUSTY_PAD };
+enum { VOICES = GB_NVOICE, PARTS = 3, TRAP_PLUCK = 0, WARM_PAD, RAYON, DUSTY_PAD };
 _Static_assert(GB_BLOCK == 64, "LOOM voices render one 64-frame chunk per interval");
 typedef struct {
     double start;
@@ -103,7 +103,7 @@ static void steal(Analog *a, gb_voice *v)
 }
 
 /* Single-owner adaptation of sound.c's mono/poly live-key allocator. */
-static void play_voice(Analog *a, gb_track *k, gb_voice *v, int note, float vel, int retrig)
+static void play_voice(Analog *a, gb_track *k, gb_voice *v, int note, float vel, int retrig, int glide, int uni, float fine, float stack_gain, int nv)
 {
     int fresh = v->state == V_FREE;
     float from = fresh ? k->last_pitch : v->pitch;
@@ -115,17 +115,46 @@ static void play_voice(Analog *a, gb_track *k, gb_voice *v, int note, float vel,
         }
         v->state = V_ON; v->note = note; v->eng = k->patch.engine;
         v->age = a->next_age++; v->vel = vel; v->penv = 1.0f; v->eg = EG_ATT;
-        v->pitch_tgt = (float)note; v->stack_gain = 1.0f;
-        v->pan_l = v->pan_r = k->patch.gain > 0.0f ? k->patch.gain : 1.0f;
+        v->pitch_tgt = (float)note; v->uni = uni; v->fine = fine; v->stack_gain = stack_gain;
+        v->pan_l = v->pan_r = (k->patch.gain > 0.0f ? k->patch.gain : 1.0f) * stack_gain;
         if (fresh) v->level = 1.0f;
         v->others = 0;
         for (int i = 0; i < VOICES; i++) if (&a->voices[i] != v && a->voices[i].state == V_ON) v->others = 1;
         gb_eng_va.start(v, &k->patch, fresh);
     } else {
         v->note = note; v->pitch_tgt = (float)note;
-        if (vel > v->vel) v->vel = vel;
+        if (vel > v->vel && nv == 1) v->vel = vel;
     }
-    glide_to(k, v, from, gb_pv(k->patch.p, SP_GLIDE) != 0);
+    glide_to(k, v, from, glide);
+}
+/* Per-part equivalent of sound.c's mono_play (the keyboard is the sole owner). */
+static void part_mono_play(Analog *a, gb_track *k, int note, float vel, int retrig, int glide)
+{
+    const gb_patch *p = &k->patch;
+    int nv = uni_voices(p);
+    for (int i = 0; i < VOICES; i++) {
+        gb_voice *v = &a->voices[i];
+        if (v->state != V_FREE && v->state != V_KILL && (v->uni >= nv || v->eng != p->engine)) steal(a, v);
+    }
+    float stack_gain = nv > 1 ? 1.0f / gb_sqrtf((float)nv) : 1.0f;
+    float det = (float)gb_pv(p->p, SP_DETUNE) * (56.0f / 889.0f / 4096.0f) * 17.312340f;
+    for (int u = 0; u < nv; u++) {
+        int kk = 2 * u - (nv - 1);
+        if (nv > 1 && nv < 8) kk = kk * 7 / (nv - 1);
+        float fine = nv > 1 ? (float)kk * det : 0.0f;
+        gb_voice *v = NULL;
+        for (int i = 0; i < VOICES; i++)
+            if ((a->voices[i].state == V_ON || a->voices[i].state == V_REL) && a->voices[i].uni == u) { v = &a->voices[i]; break; }
+        if (v && retrig && gb_eng_va.ownenv == 2) { steal(a, v); v = NULL; }
+        int fresh = !v;
+        if (!v) {
+            for (int i = 0; i < VOICES; i++) if (a->voices[i].state == V_FREE) { v = &a->voices[i]; break; }
+            if (!v) { v = &a->voices[0]; steal(a, v); }
+        }
+        play_voice(a, k, v, note, vel, retrig, glide, u, fine, stack_gain, nv);
+        if (fresh && u && nv > 1 && gb_eng_va.spread) gb_eng_va.spread(v, mix32(v->seed * 0x2545F491u));
+    }
+    k->mono_cur = (int16_t)note;
     k->last_pitch = (float)note;
 }
 static void start(Analog *a, gb_track *k, int note, int velocity)
@@ -137,7 +166,8 @@ static void start(Analog *a, gb_track *k, int note, int velocity)
         k->lfo_fade = gb_pv(k->patch.p, SP_LFADE) ? 0.0f : 1.0f;
     }
     float vel = (float)velocity / 127.0f;
-    if (gb_vmode(k->patch.p) == VM_MONO) {
+    int mode = gb_vmode(k->patch.p);
+    if (mode != VM_POLY) {
         int was = k->mono_cur >= 0 && sounding;
         for (int i = 0; i < k->mono_n; i++) if (k->mono_note[i] == note) { mono_drop(k, i); break; }
         if (k->mono_n == GB_MONO_HELD) mono_drop(k, 0);
@@ -145,34 +175,38 @@ static void start(Analog *a, gb_track *k, int note, int velocity)
         k->mono_note[n] = note; k->mono_own[n] = 0; k->mono_vel[n] = vel;
         int b = mono_pick(k);
         if (was && k->mono_note[b] == k->mono_cur && b != k->mono_n - 1) return;
-        gb_voice *v = NULL;
-        for (int i = 0; i < VOICES; i++) if (a->voices[i].state == V_ON || a->voices[i].state == V_REL) { v = &a->voices[i]; break; }
-        if (!v) for (int i = 0; i < VOICES; i++) if (a->voices[i].state == V_FREE) { v = &a->voices[i]; break; }
-        if (!v) { v = &a->voices[0]; steal(a, v); }
-        play_voice(a, k, v, k->mono_note[b], k->mono_vel[b], 1);
-        k->mono_cur = k->mono_note[b];
+        int gl = gb_pv(k->patch.p, SP_GLIDE) != 0 || k->slide;
+        part_mono_play(a, k, k->mono_note[b], k->mono_vel[b], mode == VM_MONO ? 1 : !was, mode == VM_MONO ? gl : was && gl);
         return;
     }
     k->mono_n = 0; k->mono_cur = -1;
-    gb_voice *slot = NULL, *free_slot = NULL, *old = NULL;
-    int count = 0; uint32_t oldest = 0;
+    gb_voice *slot = NULL;
     for (int i = 0; i < VOICES; i++) {
         gb_voice *v = &a->voices[i];
-        if (v->state == V_FREE) { if (!free_slot) free_slot = v; continue; }
-        count++;
-        if (v->note == note && (v->state == V_ON || v->state == V_REL)) slot = v;
-        uint32_t age = a->next_age - v->age + (v->state == V_REL ? 0x40000000u : 0u);
-        if (!old || age > oldest) { old = v; oldest = age; }
+        if ((v->state == V_ON || v->state == V_REL) && v->note == note && v->eng == k->patch.engine) {
+            if (!slot && !gb_eng_va.ownenv) slot = v; else steal(a, v);
+        }
     }
     if (!slot) {
         int limit = gb_clampi(k->patch.poly, 1, VOICES);
-        if (count >= limit) {
+        for (;;) {
+            int count = 0;
+            gb_voice *old = NULL;
+            uint32_t oldest = 0;
+            for (int i = 0; i < VOICES; i++) {
+                gb_voice *v = &a->voices[i];
+                if (v->state == V_FREE) continue;
+                count++;
+                uint32_t age = a->next_age - v->age + (v->state == V_REL ? 0x40000000u : 0u);
+                if (!old || age > oldest) { old = v; oldest = age; }
+            }
+            if (count < limit || !old) break;
             steal(a, old);
-            if (!free_slot || old < free_slot) free_slot = old;
         }
-        slot = free_slot;
+        for (int i = 0; i < VOICES; i++) if (a->voices[i].state == V_FREE) { slot = &a->voices[i]; break; }
     }
-    play_voice(a, k, slot, note, vel, 1);
+    play_voice(a, k, slot, note, vel, 1, gb_pv(k->patch.p, SP_GLIDE) != 0, 0, 0.0f, 1.0f, 1);
+    k->last_pitch = (float)note;
 }
 
 static void analog_render(Analog *a, gb_track *track, const Interval *interval, float *out, gb_bus *bus)
@@ -230,6 +264,7 @@ static void analog_render(Analog *a, gb_track *track, const Interval *interval, 
                 else { bus->l[0][n] += x * gain; bus->r[0][n] += x * gain; }
             } else { out[2*n] += x * gain; out[2*n+1] += x * gain; }
         }
+        peak *= v->stack_gain;
         v->level = peak;
         if (bus) { bus->live |= 1; bus->pk[0] += peak; }
         if (v->state == V_KILL) {
@@ -264,7 +299,7 @@ static float taps[PARTS][2 * GB_BLOCK], mix[2 * GB_BLOCK];
 /* Voice allocation supports poly and mono, without unison. */
 static int supported(const sloop_va_bank_entry *entry, const gb_patch *patch)
 {
-    return entry->patch_header[0] == ENG_VA && entry->patch_header[1] >= 1 && entry->patch_header[1] <= VOICES &&
+    return entry->patch_header[0] == ENG_VA && entry->patch_header[1] >= 1 && entry->patch_header[1] <= 8 &&
         entry->patch_header[2] == 1 &&
         (gb_vmode(patch->p) == VM_POLY || gb_vmode(patch->p) == VM_MONO);
 }
@@ -329,11 +364,17 @@ void note_off(int part, int note)
             if (note == k->mono_cur) {
                 int b = mono_pick(k);
                 if (b >= 0) {
-                    for (int j = 0; j < VOICES; j++) if (p->analog.voices[j].state == V_ON || p->analog.voices[j].state == V_REL) {
-                        play_voice(&p->analog, k, &p->analog.voices[j], k->mono_note[b], k->mono_vel[b], 0); break;
+                    part_mono_play(&p->analog, k, k->mono_note[b], k->mono_vel[b], 0, gb_pv(k->patch.p, SP_GLIDE) != 0);
+                } else {
+                    for (int j = 0; j < VOICES; j++) {
+                        gb_voice *v = &p->analog.voices[j];
+                        if (v->state == V_ON) {
+                            v->state = V_REL; v->eg = EG_REL;
+                            if (gb_eng_va.release && k->patch.engine == v->eng) gb_eng_va.release(v, &k->patch);
+                        }
                     }
-                    k->mono_cur = k->mono_note[b];
-                } else k->mono_cur = -1;
+                    k->mono_cur = -1;
+                }
             }
         }
     }
@@ -342,8 +383,51 @@ void note_off(int part, int note)
         if (v->state == V_ON && v->note == note && !(k->mono_cur == note && k->mono_n)) {
             v->state = V_REL;
             v->eg = EG_REL;
+            if (gb_eng_va.release && k->patch.engine == v->eng) gb_eng_va.release(v, &k->patch);
         }
     }
+}
+/* Direct native control ABI; topology changes retire only this owner's sound. */
+int analog_voice(int part, int mode, int voices, int glide, int glide_mode, int priority, int detune)
+{
+    if ((unsigned)part >= PARTS || parts[part].engine != ANALOG ||
+        (unsigned)mode > VM_UNISON || voices < 1 || voices > GB_NVOICE ||
+        (unsigned)glide > 127 || (unsigned)glide_mode > 1 ||
+        (unsigned)priority > PR_HIGH || (unsigned)detune > 127) return 0;
+    Analog *a = &parts[part].analog;
+    gb_track *t = part == 0 && full_active ? &rack.trk[0] : &a->track;
+    gb_patch *p = &t->patch;
+    if (mode != gb_vmode(p->p) ||
+        (mode == VM_UNISON && gb_unison_count(voices) != gb_unison_count(p->poly))) {
+        for (int i = 0; i < VOICES + GB_NTAIL; ++i) a->voices[i].state = V_FREE;
+        t->fx_tail = 0; t->last_pitch = -1.0f;
+        memset(t->dist_st, 0, sizeof t->dist_st);
+        memset(t->filt_st, 0, sizeof t->filt_st);
+        t->mono_n = 0; t->mono_cur = -1;
+        memset(t->mono_note, 0, sizeof t->mono_note);
+        memset(t->mono_own, 0, sizeof t->mono_own);
+        memset(t->mono_vel, 0, sizeof t->mono_vel);
+        t->slide = 0;
+    }
+    gb_patch_set(p, SP_VOICE, mode); p->poly = (uint8_t)voices;
+    gb_patch_set(p, SP_GLIDE, glide); gb_patch_set(p, SP_GLMODE, glide_mode);
+    gb_patch_set(p, SP_PRIO, priority); gb_patch_set(p, SP_DETUNE, detune);
+    return 1;
+}
+static const gb_pd *analog_range(int id)
+{
+    if (id < SP_E0 || (id > SP_ESYNC && id < SP_FTYPE) || id > SP_SLDEPTH) return NULL;
+    return id <= SP_E7 ? &gb_eng_va.ed[id] : &gb_sp[id];
+}
+int analog_param_min(int id) { const gb_pd *d = analog_range(id); return d ? d->min : -32768; }
+int analog_param_max(int id) { const gb_pd *d = analog_range(id); return d ? d->max : -32768; }
+int analog_param(int part, int id, int value)
+{
+    const gb_pd *d = analog_range(id);
+    if ((unsigned)part >= PARTS || parts[part].engine != ANALOG || !d || value < d->min || value > d->max) return 0;
+    gb_track *t = part == 0 && full_active ? &rack.trk[0] : &parts[part].analog.track;
+    gb_patch_set(&t->patch, id, value);
+    return 1;
 }
 void cutoff(int part, int value)
 {
@@ -457,6 +541,12 @@ int full_mix(float level, float pan)
     if (!full_active || !(level >= 0.0f && level <= 1.0f && pan >= -1.0f && pan <= 1.0f)) return 0;
     sm_set(&rack.trk[0].level, level);
     sm_set(&rack.trk[0].pan, (pan + 1.0f) * 0.5f);
+    return 1;
+}
+int full_filter(float value)
+{
+    if (!full_active || !(value >= -1.0f && value <= 1.0f)) return 0;
+    sm_set(&rack.trk[0].filt, value);
     return 1;
 }
 int full_sends(int chorus, int delay, int reverb)
