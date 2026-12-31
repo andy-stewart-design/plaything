@@ -12,33 +12,47 @@ function Parameter({
   control: Control;
 }) {
   const value = () => s.patch().edits[c.id] ?? c.value;
+  const group = c.slot ? `${c.group} ${c.slot}` : c.group;
   const label = () => {
     const variants = c.labels;
     const name =
       variants?.names[s.patch().edits[variants.id] ?? variants.value];
     return (name ?? c.label).replaceAll("_", " ");
   };
-  const display = (v: number) =>
-    (c.choices ?? c.display)?.[v - c.min]?.replaceAll("_", " ") ?? String(v);
+  const display = (v: number) => {
+    if (c.center !== undefined) {
+      const delta = v - c.center;
+      return delta > 0 ? `+${delta}` : String(delta);
+    }
+    return (
+      (c.choices ?? c.display)?.[v - c.min]?.replaceAll("_", " ") ?? String(v)
+    );
+  };
   return (
     <div class="parameter" data-edited={value() !== c.value} title={c.hint}>
       <div class="row">
-        <span>{label()}</span>
+        <span>
+          {c.slot && c.label === "Source A" ? `#${c.slot}` : !c.slot && label()}
+        </span>
         <button
           class="plain"
           hidden={Boolean(c.choices) && value() === c.value}
           disabled={s.starting() || value() === c.value}
           title={`Default: ${display(c.value)}`}
-          aria-label={`Reset ${c.group} ${label()} to ${display(c.value)}`}
+          aria-label={`Reset ${group} ${label()} to ${display(c.value)}`}
           onClick={() => s.edit(c, c.value)}
         >
           {value() !== c.value && "↺ "}
-          {c.choices ? (value() !== c.value ? "Reset" : "") : display(value())}
+          {c.choices
+            ? value() !== c.value && !c.slot
+              ? "Reset"
+              : ""
+            : display(value())}
         </button>
       </div>
       {c.choices ? (
         <select
-          aria-label={`${c.group} ${label()}`}
+          aria-label={`${group} ${label()}`}
           disabled={s.starting()}
           value={String(value())}
           onChange={(e) => {
@@ -56,7 +70,7 @@ function Parameter({
       ) : (
         <input
           type="range"
-          aria-label={`${c.group} ${label()}`}
+          aria-label={`${group} ${label()}`}
           min={c.min}
           max={c.max}
           step="1"
@@ -151,10 +165,31 @@ export function Editor({ session: s }: { session: Session }) {
           {s.variations().skipped} incompatible variations left in storage.
         </p>
       )}
-      <p class="advice">
-        Some changes need a new note. Matching uses the factory trim; lower
-        Level before editing.
-      </p>
+      <div class="row">
+        <p class="advice">
+          Some changes need a new note. Matching uses the factory trim; lower
+          Level before editing.
+        </p>
+        <select
+          class="jump"
+          aria-label="Jump to controls"
+          onChange={(e) => {
+            const i = e.currentTarget.selectedIndex;
+            if (i) {
+              const target = e.currentTarget
+                .closest(".editor")
+                ?.querySelectorAll(".editor-scroll h3")[i - 1];
+              target?.scrollIntoView({ block: "start" });
+            }
+            e.currentTarget.selectedIndex = 0;
+            e.currentTarget.blur();
+          }}
+        >
+          <option>Jump to…</option>
+          <option>Bypass</option>
+          <For each={groups()}>{([group]) => <option>{group}</option>}</For>
+        </select>
+      </div>
       <div class="editor-scroll">
         <h3>Bypass</h3>
         <div class="bypasses">
@@ -181,7 +216,21 @@ export function Editor({ session: s }: { session: Session }) {
           {([group, params]) => (
             <div class="control-group">
               <h3>{group}</h3>
-              <div class="knobs">
+              {params[0]?.slot && (
+                <p class="advice">
+                  A × B × depth. Direct = 1, depth 0 = off. LFO+ is unipolar,
+                  LFO+- bipolar.
+                </p>
+              )}
+              <div class="knobs" data-matrix={Boolean(params[0]?.slot)}>
+                {params[0]?.slot && (
+                  <>
+                    <span>Source A</span>
+                    <span>Source B</span>
+                    <span>Target</span>
+                    <span>Depth</span>
+                  </>
+                )}
                 <For each={params}>
                   {(c) => <Parameter session={s} control={c} />}
                 </For>

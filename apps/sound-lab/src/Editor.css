@@ -94,7 +94,7 @@
 .parameter button:disabled {
   opacity: 1;
 }
-.parameter[data-edited="true"] button.plain {
+.parameter[data-edited] button.plain {
   color: var(--slot);
 }
 .parameter input {
@@ -105,6 +105,28 @@
   padding: 4px;
   margin-top: 4px;
   color: white;
+}
+.editor .jump {
+  width: 108px;
+  flex: none;
+  padding: 4px;
+}
+.knobs[data-matrix] {
+  grid-template-columns: 1fr 1fr 1.2fr 1fr;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.knobs[data-matrix] .parameter {
+  min-width: 0;
+}
+.knobs[data-matrix] .row {
+  height: 22px;
+  flex-wrap: nowrap;
+}
+.knobs[data-matrix] select {
+  font-size: 11px;
+  padding: 3px 0;
 }
 @media (max-width: 760px) {
   .editor-scroll {

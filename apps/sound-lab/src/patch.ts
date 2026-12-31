@@ -14,7 +14,10 @@ export type Control = (typeof data.descriptors)[number] & {
 const patches: Record<string, number[]> = data.patches;
 // Cache each combination as well as each descriptor for stable drag identities.
 function layoutFor(sound: Sound) {
-  const [layout, ...values] = patches[sound.key]!;
+  const [layout, ...overrides] = patches[sound.key]!;
+  const values = data.bases[layout!]!.slice();
+  for (let i = 0; i < overrides.length; i += 2)
+    values[overrides[i]!] = overrides[i + 1]!;
   const all: Control[] = data.layouts[layout!]!.map((i, position) => ({
     ...data.descriptors[i]!,
     value: values[position]!,

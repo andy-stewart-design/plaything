@@ -29,6 +29,15 @@ test("tempo applies to each slot, survives resets and engine changes", () => {
 test("native synced LFOs respond to tempo on held notes", () => {
   for (const [source, preset, edits] of [
     ["sloop", 7, [[56, 5]]],
+    // HIGH CHOIR: sync the voice LFO moving both oscillators' shapes.
+    [
+      "peak",
+      2,
+      [
+        [147, 2],
+        [148, 211],
+      ],
+    ],
     [
       "loom",
       10,

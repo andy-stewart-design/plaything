@@ -204,6 +204,29 @@ test("LOOM changes LFO modes and routes, saves and restores the whole page", () 
   assert.deepEqual(loom(node.dsp), controls(sound));
 });
 
+test("PEAK rate survives range changes and replays with matrix and old bypass IDs", () => {
+  const sound = sounds.find((s) => s.key === "peak:2");
+  const original = { sound, edits: {} };
+  const field = (patch, id) =>
+    controls(sound, patch.edits).find((c) => c.id === id);
+  let patch = change(original, field(original, 148), 211);
+  patch = change(patch, field(patch, 147), 2);
+  assert.equal(patch.edits[148], 211);
+  assert.equal(field(patch, 148).display[211], "8TH");
+  patch = change(patch, field(patch, 294), 64);
+  patch = change(patch, field(patch, 60), 1);
+  const store = storage();
+  saveVariation(store, patch, "PEAK sync");
+  const saved = readVariations(store).items[0];
+  assert.deepEqual(saved.edits, patch.edits);
+  const node = offline("peak", sound.id);
+  send(node, { type: "edit", changes: changes(saved) });
+  for (const [id, value] of Object.entries(saved.edits))
+    assert.equal(node.dsp.control_value(Number(id)), value);
+  send(node, { type: "edit", changes: changes(original, saved) });
+  assert.deepEqual(peak(node.dsp), controls(sound));
+});
+
 test("width alone changes held audio in B; live reset preserves the release and leaves A untouched", () => {
   const [a, b, reference] = [0, 1, 2].map(() =>
     offline("loom", factory.sound.id),
@@ -317,7 +340,8 @@ test("independent selector pages reset, replay and validate active defaults", as
   const start = data.descriptors.length;
   data.descriptors.push(...descriptors);
   data.layouts.push(descriptors.map((_, i) => start + i));
-  data.patches[sound.key] = [data.layouts.length - 1, 0, 7, 2, 1, 0, 8, 3];
+  data.bases.push([0, 7, 2, 1, 0, 8, 3]);
+  data.patches[sound.key] = [data.layouts.length - 1];
   sounds.push(sound);
   try {
     const original = { sound, edits: {} };
@@ -370,6 +394,7 @@ test("independent selector pages reset, replay and validate active defaults", as
   } finally {
     sounds.pop();
     delete data.patches[sound.key];
+    data.bases.pop();
     data.layouts.pop();
     data.descriptors.splice(start);
   }
@@ -433,7 +458,7 @@ test("LOOM empty insert preserves an explicit zero mix across switching and repl
   const position = data.layouts[values[0]].findIndex(
     (i) => data.descriptors[i].id === base[mixIndex].id,
   );
-  values[position + 1] = 0;
+  values.push(position, 0);
   data.patches[sound.key] = values;
   sounds.push(sound);
   try {

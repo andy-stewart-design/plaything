@@ -59,7 +59,8 @@ class Audition extends AudioWorkletProcessor {
     if (!Number.isInteger(bpm) || bpm < 40 || bpm > 240) return;
     this.bpm = bpm;
     if (this.source === "sloop") this.dsp.send(["tempo", bpm]);
-    else if (this.source === "loom") this.dsp.tempo(bpm);
+    else if (this.source === "loom" || this.source === "peak")
+      this.dsp.tempo(bpm);
   }
 
   edit(changes) {

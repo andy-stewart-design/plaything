@@ -21,7 +21,7 @@ emcc -O2 -ffp-contract=off -std=gnu99 -DPLAT_HOST -I"$inc" -I"$src" \
     "$app/native/peak.c" "$out"/{engine,fx}.c "$src"/{params,presets,seq,wave}.c -lm \
     --no-entry -nostartfiles -Wl,--no-entry -sSUPPORT_LONGJMP=0 \
     -sFILESYSTEM=0 -sMALLOC=none -sINITIAL_MEMORY=2097152 -sSTACK_SIZE=65536 \
-    -sEXPORTED_FUNCTIONS=_init,_note_on,_note_off,_render,_edit,_control_value,_control_min,_control_max -o "$out/peak.wasm"
+    -sEXPORTED_FUNCTIONS=_init,_note_on,_note_off,_render,_edit,_tempo,_control_value,_control_min,_control_max,_control_key,_control_kind,_control_choice,_control_id -o "$out/peak.wasm"
 
 # Emscripten exports its internal function table by default; keep it private.
 "$(em-config BINARYEN_ROOT)/bin/wasm-opt" --enable-bulk-memory --enable-nontrapping-float-to-int \

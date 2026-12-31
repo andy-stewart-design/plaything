@@ -2,7 +2,7 @@
 
 **Source inspection** at Plaything `d47df93` (same tree as `b080444`). Compared the pinned native recipes and control paths with the lab's [generated controls](../../apps/sound-lab/scripts/controls.mjs). Checked the visible fields for the three examples below using Node 24. This isn't a listening test or an exhaustive per-preset inventory. Values below are native settings, not Hz or seconds.
 
-**Since the audit:** the [lab guide](../../apps/sound-lab/README.md) describes the added LOOM and SLOOP controls. The gaps below refer to the baseline above.
+**Since the audit:** the [lab guide](../../apps/sound-lab/README.md) describes the added controls for all three engines. The gaps below refer to the baseline above.
 
 ## LOOM FX follow-up
 
@@ -41,6 +41,30 @@ Use the [native parameters](../../vendor/peak-fm1/app/dsp/peak.h#L28-L116) and e
 The [lab adapter](../../apps/sound-lab/assets/sloop-edit.mjs) sends exposed engine parameters and three sends. Native [modulation paths](../../vendor/sloop3-fm1/engine/sound.c#L505-L529) include fixed pitch, filter, shape and amplitude destinations. The [browser control whitelist](../../vendor/sloop3-fm1/browser/controls.h#L9-L16) excludes the WOBBLE LFO IDs. Adding sliders alone won't work. The packaged renderer also has a separate voice command not used by this editor.
 
 Check the [firmware workflow](../../README.md#firmware) before expanding the browser bridge and factory metadata. Production Jacquard's per-target modulation isn't a general solution for these engines; the lab intentionally uses LOOM's Jacquard originals.
+
+## PEAK listening guide
+
+**Loaded patch inspection**, Node 24, PEAK `044211b`, 255 expanded patches in the [lab host](../../apps/sound-lab/native/peak.c). Counts describe nonzero assignments, not whether the result is audible. The [factory loader](../../vendor/peak-fm1/app/dsp/presets.c#L516-L517) adds the same six performance routes to every patch, including INIT:
+
+| Slots       | Sources               | Destination (signed depth)             |
+| ----------- | --------------------- | -------------------------------------- |
+| Voice 13    | LFO 2 bipolar × Wheel | Pitch +8                               |
+| Voice 14    | Aftertouch × Direct   | Filter frequency +18                   |
+| Voice 15–16 | Animate 1 × Direct    | Filter frequency +26 and resonance +14 |
+| FX 3–4      | Animate 2 × Direct    | Reverb level +32 and delay level +36   |
+
+**84 presets** also have nonzero depth in voice slots 1–12. None uses FX slots 1–2 at nonzero depth. The [voice matrix](../../vendor/peak-fm1/app/dsp/engine.c#L622-L654) sums routes for each destination. The [FX matrix](../../vendor/peak-fm1/app/dsp/engine.c#L1698-L1733) runs separately. Depth is a signed panel value (raw byte minus 64), not a universal physical unit.
+
+| Preset      | What to change in B                                                                                                   |
+| ----------- | --------------------------------------------------------------------------------------------------------------------- |
+| HIGH CHOIR  | Zero both dedicated LFO 1 → shape depths (+20, −20). Leave the pitch modulation alone.                                |
+| INSECTARIUM | Zero voice slot 1 (LFO1+ → FM 1>2, +40) and then slot 2 (LFO2+ → FM 2>3, +36).                                        |
+| FM RAIN     | Play soft and hard notes with voice slot 1 (ENV 2 × VELO → FM 1>2, +34), then change VELO to DIRECT.                  |
+| WIDE VALLEY | Raise Wheel. Slot 1 opens the filter and slot 13 adds pitch modulation. Set slot 13 depth to 0 to isolate the filter. |
+| AURORA      | Voice slot 1 uses LFO3+ → FM 1>2 at +28. Try a Sync division on LFO 3 and change the lab tempo.                       |
+| INIT        | Toggle Animate 2, then zero FX slot 4 to leave only its reverb boost.                                                 |
+
+**Verification:** compared all 62 prior controls per patch against the generated table at `d057898`. IDs, ranges, labels, groups, factory values and bypass flags matched across the bank. Six unedited PEAK note and chord renders matched the existing native probe at the default tempo. The listening suggestions above are for manual evaluation.
 
 ## SLOOP listening guide
 

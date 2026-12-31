@@ -21,6 +21,7 @@ function table() {
 
 const descriptors = table(),
   layouts = table();
+const bases = [];
 const patches = {};
 for (const sound of sounds) {
   const { dsp } = offline(sound.source, sound.id);
@@ -30,13 +31,23 @@ for (const sound of sounds) {
     values.push(value);
     return descriptors.index(descriptor);
   });
-  patches[sound.key] = [layouts.index(layout), ...values];
+  // Most of PEAK's 20 matrix rows (and many other fields) are shared
+  // across presets. Store just the differences from each layout's first
+  // patch by position, not ID: alternate selector pages can reuse an ID.
+  const index = layouts.index(layout);
+  const base = (bases[index] ??= values);
+  const patch = [index];
+  values.forEach((value, i) => {
+    if (value !== base[i]) patch.push(i, value);
+  });
+  patches[sound.key] = patch;
 }
 writeFileSync(
   new URL("../assets/controls.json", import.meta.url),
   JSON.stringify({
     descriptors: descriptors.entries,
     layouts: layouts.entries,
+    bases,
     patches,
   }),
 );

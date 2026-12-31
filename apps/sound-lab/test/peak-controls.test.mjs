@@ -17,6 +17,71 @@ test("PEAK controls read and restore expanded factory values", () => {
   }
 });
 
+test("PEAK retains legacy IDs and exposes the expanded native routes", () => {
+  const { dsp } = offline("peak", 2);
+  const cs = controls(dsp);
+  const get = (id) => cs.find((c) => c.id === id);
+  assert.equal(get(0).label, "Wave");
+  assert.equal(get(22).label, "Frequency");
+  assert.equal(get(56).label, "Reverb size");
+  assert.deepEqual(
+    cs.filter((c) => c.bypass).map((c) => c.id),
+    [57, 58, 59, 60, 61],
+  );
+  assert.equal(get(68).choices[get(68).value], "CHOIR");
+  assert.equal(get(73).value - get(73).center, 20);
+  assert.equal(get(86).value - get(86).center, -20);
+  for (const [group, count] of [
+    ["Voice matrix", 16],
+    ["FX matrix", 4],
+  ]) {
+    const slots = cs.filter((c) => c.group === group);
+    assert.equal(slots.length, 4 * count);
+    for (const depth of slots.filter((c) => c.label === "Depth"))
+      assert.equal(depth.center, 64);
+  }
+  const fx = cs.filter((c) => c.group === "FX matrix" && c.slot === 4);
+  assert.deepEqual(
+    fx.map((c) => c.choices?.[c.value] ?? c.value - c.center),
+    ["ANIM 2", "DIRECT", "DLY LEV", 36],
+  );
+});
+
+test("PEAK voice and FX matrix edits reach a sounding voice", () => {
+  function render(node) {
+    const l = new Float32Array(128),
+      r = new Float32Array(128),
+      result = [];
+    for (let i = 0; i < 40; i++) {
+      node.process([], [[l, r]]);
+      result.push(...l, ...r);
+    }
+    return result;
+  }
+  for (const [group, source, dest] of [
+    ["Voice matrix", "ANIM 1", "PITCH"],
+    ["FX matrix", "ANIM 2", "DISTORT"],
+  ]) {
+    const a = offline("peak", 77),
+      b = offline("peak", 77);
+    const cs = controls(b.dsp);
+    const row = cs.filter((c) => c.group === group && c.slot === 1);
+    for (const node of [a, b]) {
+      node.note(60, 100);
+      render(node);
+      node.setControl(row[0].id, row[0].choices.indexOf(source));
+      node.setControl(row[2].id, row[2].choices.indexOf(dest));
+      node.setControl(
+        cs.find((c) => c.label === `Animate ${source.at(-1)}`).id,
+        1,
+      );
+    }
+    // Both have identical performance input, but only B has depth on slot 1.
+    b.setControl(row[3].id, 100);
+    assert.notDeepEqual(render(a), render(b), group);
+  }
+});
+
 test("PEAK filter edits change a held voice without replacing it", () => {
   const a = offline("peak", 70);
   const b = offline("peak", 70);
